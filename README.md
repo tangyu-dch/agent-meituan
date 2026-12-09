@@ -13,6 +13,11 @@
   <img alt="Datasets" src="https://img.shields.io/badge/Datasets-23-0ea5e9" />
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-555" />
   <img alt="Version" src="https://img.shields.io/badge/Version-0.1.0-brightgreen" />
+  <img alt="Release" src="https://img.shields.io/github/v/release/tangyu-dch/agent-meituan?label=Release" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/tangyu-dch/agent-meituan/releases/latest"><b>⬇ 下载最新发布包（Windows x64，双击 install.cmd 即装）</b></a>
 </p>
 
 美团经营宝 / 美团外卖的**开店数据管家**：一次人工登录，就能把门店、营业、评价、团购、财务、外卖等数据批量抓下来，落成 CSV 或数据库，并直接做只读分析、出报表。给店长、运营、财务用，也可以交给豆包等 AI 助手自动操作。
