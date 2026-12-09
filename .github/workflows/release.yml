@@ -15,7 +15,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  VERSION: 0.1.0
 
 jobs:
   # 私有加签模块：仓库里不含（.gitignore），从 Secrets 注入。
@@ -35,17 +34,30 @@ jobs:
             platform: linux-x64-musl
             target: x86_64-unknown-linux-musl
             features: '--no-default-features'
+          # 两个 macOS 目标都在 Apple Silicon 机器上出：arm64 原生编译，x64 交叉编译
+          # （macos-13 Intel 机器已退役，改用 macos-14 + --target 更稳、排队更快）
           - os: macos-14
             platform: macos-arm64
             target: aarch64-apple-darwin
             features: ''
-          - os: macos-13
+          - os: macos-14
             platform: macos-x64
             target: x86_64-apple-darwin
             features: ''
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: 解析版本号
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
+          fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "本次构建版本号：$V"
 
       - name: 注入私有加签模块（可选）
         shell: bash
@@ -94,13 +106,16 @@ jobs:
           Copy-Item ".agents/skills/meituan-ops/SKILL.md" "$staging/SKILL.md"
           Copy-Item "scripts/install.ps1","scripts/install.cmd" $staging
           foreach ($f in @('LICENSE','LICENSE-COMMERCIAL.md','NOTICE')) { if (Test-Path $f) { Copy-Item $f $staging } }
+          New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
           Compress-Archive -Path "$staging/*" -DestinationPath "artifacts/agent-meituan-$env:VERSION-windows-x64.zip" -Force
+          Get-ChildItem artifacts | Select-Object Name,Length
 
       - name: 打包（macOS / Linux）
         if: runner.os != 'Windows'
         shell: bash
         run: |
           chmod +x scripts/*.sh
+          mkdir -p artifacts
           ./scripts/package-release-unix.sh --target ${{ matrix.target }} --no-build
 
       - name: 产出校验值
