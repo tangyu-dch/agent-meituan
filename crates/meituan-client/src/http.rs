@@ -336,9 +336,10 @@ pub async fn execute_authenticated_bytes_request(
                 attempt += 1;
                 tokio::time::sleep(backoff_duration(attempt)).await;
             }
-            Ok(resp) if resp.status().as_u16() == 403
-                && (h5guard_path.is_some() || opts.signer_url.is_some())
-                && attempt < opts.retries =>
+            Ok(resp)
+                if resp.status().as_u16() == 403
+                    && (h5guard_path.is_some() || opts.signer_url.is_some())
+                    && attempt < opts.retries =>
             {
                 // 403 with a signer configured usually means the signature was stale or
                 // rejected; regenerate it once before giving up.
@@ -352,8 +353,7 @@ pub async fn execute_authenticated_bytes_request(
                 }
                 let safe_request_url = redact_mtgsig(&attempt_url);
                 let final_url = redact_mtgsig(resp.url());
-                let session_expired =
-                    status == 401 || is_login_redirect_url(&final_url);
+                let session_expired = status == 401 || is_login_redirect_url(&final_url);
                 let resp_headers = collect_headers(resp.headers());
                 let body = resp
                     .bytes()
@@ -412,8 +412,8 @@ fn ensure_not_cooling_down(url: &Url) -> Result<()> {
     Ok(())
 }
 
-fn sign_cooldowns() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>
-{
+fn sign_cooldowns()
+-> &'static std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>> {
     static MAP: std::sync::OnceLock<
         std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
     > = std::sync::OnceLock::new();

@@ -11,9 +11,9 @@
         "name": "report_date",
         "type": "string",
         "nullable": false,
-        "description": "业务统计日期（YYYY-MM-DD）",
+        "description": "业务统计日期（YYYY-MM-DD），单日采集应显式传 --var report_date；缺省为采集日，不能据此判断请求区间",
         "sources": ["report_date", "reportDate", "date"],
-        "default": "{{today}}"
+        "default": "{{report_date|{{today}}}}"
       },
       {
         "name": "item_name",
@@ -43,7 +43,7 @@
         "name": "real_payed",
         "type": "float",
         "nullable": false,
-        "description": "顾客实际支付金额（元）",
+        "description": "财务接口 realPayed 金额（元），对应官方收益列表的售价（美团售价），不等同顾客实际支付",
         "sources": ["real_payed", "realPayed", "details.0.realPayed"],
         "default": "0"
       },

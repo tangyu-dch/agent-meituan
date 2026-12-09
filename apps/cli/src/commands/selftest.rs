@@ -68,7 +68,10 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
         args.datasets.clone()
     };
     if datasets.is_empty() {
-        anyhow::bail!("no datasets to test (schema dir '{}')", resources_dir().display());
+        anyhow::bail!(
+            "no datasets to test (schema dir '{}')",
+            resources_dir().display()
+        );
     }
 
     let exe = std::env::current_exe().context("failed to locate current executable")?;
@@ -77,10 +80,14 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
         .clone()
         .unwrap_or_else(|| std::env::temp_dir().join("agent-meituan-selftest"));
 
-    println!("selftest: profile={profile} datasets={} full_page={}", datasets.len(), args.full);
     println!(
-        "{:<22} {:<6} {:>6} {:>8}  {}",
-        "DATASET", "STATE", "ROWS", "ELAPSED", "NOTE"
+        "selftest: profile={profile} datasets={} full_page={}",
+        datasets.len(),
+        args.full
+    );
+    println!(
+        "{:<22} {:<6} {:>6} {:>8}  NOTE",
+        "DATASET", "STATE", "ROWS", "ELAPSED"
     );
     println!("{}", "-".repeat(78));
 
@@ -126,17 +133,15 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
             .and_then(|v| v.get("ok"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let rows = parsed
-            .as_ref()
-            .and_then(|v| {
-                v.get("rows").and_then(Value::as_u64).or_else(|| {
-                    v.get("results")
-                        .and_then(Value::as_array)
-                        .and_then(|arr| arr.first())
-                        .and_then(|item| item.get("rows"))
-                        .and_then(Value::as_u64)
-                })
-            });
+        let rows = parsed.as_ref().and_then(|v| {
+            v.get("rows").and_then(Value::as_u64).or_else(|| {
+                v.get("results")
+                    .and_then(Value::as_array)
+                    .and_then(|arr| arr.first())
+                    .and_then(|item| item.get("rows"))
+                    .and_then(Value::as_u64)
+            })
+        });
         let err_msg = parsed
             .as_ref()
             .and_then(|v| v.get("error"))
@@ -163,7 +168,10 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
             }
         } else if err_msg.contains("缺少 mtgsig 加签模块") {
             ("SKIP", "未购买/未启用加签模块，已阻止发送".to_string())
-        } else if err_msg.contains("poiId错误") || err_msg.contains("已下线") || err_msg.contains("deprecated") {
+        } else if err_msg.contains("poiId错误")
+            || err_msg.contains("已下线")
+            || err_msg.contains("deprecated")
+        {
             let note = if err_msg.contains("poiId错误") {
                 "需要 --var poi_id=<真实门店ID>".to_string()
             } else {
@@ -171,7 +179,10 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
             };
             ("SKIP", note)
         } else if err_msg.is_empty() {
-            ("FAIL", stderr.lines().next().unwrap_or("unknown error").to_string())
+            (
+                "FAIL",
+                stderr.lines().next().unwrap_or("unknown error").to_string(),
+            )
         } else {
             ("FAIL", err_msg)
         };
@@ -205,7 +216,14 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
         outcomes.len()
     );
     if !failed.is_empty() {
-        println!("failed datasets: {}", failed.iter().map(|o| o.dataset.as_str()).collect::<Vec<_>>().join(", "));
+        println!(
+            "failed datasets: {}",
+            failed
+                .iter()
+                .map(|o| o.dataset.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 
     if as_json {

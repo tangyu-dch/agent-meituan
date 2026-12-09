@@ -17,7 +17,7 @@ use meituan_storage::{
     dynamic_schema_statement_for_backend, extract_items_with_path, load_builtin_manifest_json,
     load_builtin_manifest_value, now_iso_utc, parse_dynamic_records, schema_statements_for_backend,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -32,13 +32,15 @@ use crate::commands::sync::run_manifest_for_api;
 
 const MAX_API_BODY_BYTES: usize = 4 * 1024 * 1024;
 
-struct ServerState {
-    default_profile: String,
+#[derive(Clone)]
+pub(crate) struct ServerState {
+    pub(crate) default_profile: String,
     token: Option<String>,
     allow_no_auth: bool,
-    default_manifest: Option<PathBuf>,
-    download_dir: PathBuf,
-    serve_args: ServeArgs,
+    pub(crate) default_manifest: Option<PathBuf>,
+    pub(crate) download_dir: PathBuf,
+    pub(crate) serve_args: ServeArgs,
+    pub(crate) jobs: Arc<super::jobs::JobManager>,
 }
 
 struct ParsedHttpRequest {
@@ -104,6 +106,9 @@ async fn prepare_server(
         allow_no_auth: args.no_auth,
         default_manifest: args.manifest.clone(),
         download_dir: args.download_dir.clone(),
+        jobs: Arc::new(super::jobs::JobManager::new(
+            args.download_dir.join(".jobs"),
+        )?),
         serve_args: ServeArgs {
             listen: args.listen.clone(),
             token: None,
@@ -265,6 +270,17 @@ enum ApiReply {
 }
 
 async fn dispatch_api(req: &ParsedHttpRequest, state: &ServerState) -> Result<ApiReply> {
+    if req.path == "/api/v1/jobs" || req.path.starts_with("/api/v1/jobs/") {
+        let (status, value) = state
+            .jobs
+            .handle(&req.method, &req.path, &req.body, state)
+            .await?;
+        return Ok(ApiReply::Json(
+            status,
+            if status == 202 { "Accepted" } else { "OK" },
+            value,
+        ));
+    }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/v1/profiles") => api_list_profiles(),
         ("POST", p) if p.starts_with("/api/v1/profiles/") && p.ends_with("/check") => {
@@ -488,27 +504,27 @@ fn api_preview_parse(body: &[u8], state: &ServerState) -> Result<ApiReply> {
     ))
 }
 
-#[derive(Default, Deserialize)]
-struct SyncApiReq {
-    profile: Option<String>,
-    dataset: Option<String>,
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub(crate) struct SyncApiReq {
+    pub(crate) profile: Option<String>,
+    pub(crate) dataset: Option<String>,
     #[serde(default)]
-    datasets: Vec<String>,
-    channel: Option<String>,
-    manifest: Option<Value>,
+    pub(crate) datasets: Vec<String>,
+    pub(crate) channel: Option<String>,
+    pub(crate) manifest: Option<Value>,
     url: Option<String>,
     mtgsig: Option<String>,
     mtgsig_placement: Option<String>,
     h5guard_js: Option<String>,
     signer_url: Option<String>,
     #[serde(default)]
-    vars: HashMap<String, String>,
+    pub(crate) vars: HashMap<String, String>,
     table: Option<String>,
     list_path: Option<String>,
-    save_file: Option<String>,
+    pub(crate) save_file: Option<String>,
     #[serde(default)]
     download_only: bool,
-    output: Option<String>,
+    pub(crate) output: Option<String>,
     backend: Option<String>,
     dsn: Option<String>,
     #[serde(default)]
@@ -517,7 +533,7 @@ struct SyncApiReq {
     page_size: Option<u32>,
     /// Allow write targets (e.g. feedback_reply) to actually submit.
     #[serde(default)]
-    confirm: bool,
+    pub(crate) confirm: bool,
     write_interval_ms: Option<u64>,
     #[serde(default)]
     allow_expired: bool,
@@ -526,6 +542,16 @@ struct SyncApiReq {
 
 async fn api_sync(body: &[u8], state: &ServerState) -> Result<ApiReply> {
     let req: SyncApiReq = serde_json::from_slice(body).context("invalid JSON body")?;
+    let (code, val) = execute_sync_request(req, state).await?;
+    let status = if code == 0 { 200 } else { 401 };
+    let reason = if code == 0 { "OK" } else { "Unauthorized" };
+    Ok(ApiReply::Json(status, reason, val))
+}
+
+pub(crate) async fn execute_sync_request(
+    req: SyncApiReq,
+    state: &ServerState,
+) -> Result<(u8, Value)> {
     let profile = match &req.profile {
         Some(p) => validate_profile_name(p)?.to_string(),
         None => effective_profile(state)?,
@@ -643,7 +669,7 @@ async fn api_sync(body: &[u8], state: &ServerState) -> Result<ApiReply> {
         target,
     };
 
-    let (code, val) = run_manifest_for_api(
+    run_manifest_for_api(
         &profile,
         &session_path,
         &sync_args,
@@ -652,11 +678,7 @@ async fn api_sync(body: &[u8], state: &ServerState) -> Result<ApiReply> {
         &source_label,
         single_filter,
     )
-    .await?;
-
-    let status = if code == 0 { 200 } else { 401 };
-    let reason = if code == 0 { "OK" } else { "Unauthorized" };
-    Ok(ApiReply::Json(status, reason, val))
+    .await
 }
 
 #[derive(Default, Deserialize)]

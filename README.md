@@ -361,11 +361,11 @@ cargo build --release -p meituan-cli --no-default-features --target x86_64-unkno
 
 ## 快速上手
 
-### Windows 桌面控制台
+### Windows 登录窗口
 
-双击 **`agent-meituan-desktop.exe`** 会打开 Tauri 桌面窗口。首页选择**美团经营宝**或**美团外卖**，在 GUI 中管理账号、同步数据、查询数据库、编辑 Manifest、查看下载和测试通知。点击登录会打开独立的内嵌 WebView2 登录窗口，人工完成验证码、选店后会话自动保存；回到 Tauri 窗口刷新即可使用。
+双击 **`agent-meituan-desktop.exe`**，选择**美团经营宝**或**美团外卖**及账号，打开内嵌 WebView2 登录网页。人工完成验证码、选店后会话自动保存。登录期间选择器隐藏，结束后恢复；桌面端只保留登录入口，采集和分析由 CLI / Skill 调度。
 
-桌面端将 `agent-meituan.exe` 作为 sidecar 启动临时本地 REST 服务，绑定 `127.0.0.1`，每次生成随机令牌，退出桌面端时停止服务。默认下载目录位于用户配置目录的 `agent-meituan/downloads/`。CLI 可独立运行，例如 `agent-meituan login --platform kaidianbao`、`agent-meituan serve --token <SECRET>`。
+桌面登录不启动后台采集服务，也不会在退出时停止独立的任务服务。内嵌窗口没有浏览器标签栏；外部 Edge / Chrome 备用登录使用应用窗口模式，同样隐藏浏览器标签栏和地址栏。CLI 可独立运行，例如 `agent-meituan login --platform kaidianbao`、`agent-meituan serve --token <SECRET>`。
 
 从源码启动和打包：
 
@@ -931,9 +931,10 @@ agent-meituan --notify-webhook "$WECOM_WEBHOOK" --notify-on session \
 
 ---
 
-## Tauri 桌面工作台与 REST API（`serve`）
+## 后台采集流水线与 REST API（`serve`）
 
-Tauri 桌面工作台通过 `serve` 提供的 REST API 完成以下操作：
+`serve` 独立运行，供 Skill、CLI 客户端和 HTTP 集成使用：
+- 后台多账号采集、预生成导出定时查询、单账号完成即分析（`jobs`）
 - 会话检查与导入（`profiles`）
 - **JSON Manifest 配置生成器** 与在线样本文本解析预览（`preview-parse`）
 - 同步 / 异步导出轮询触发与下载文件管理（`sync` / `downloads`）
@@ -951,6 +952,39 @@ agent-meituan serve \
 详细接口字段、错误码与 Python / cURL 对接示例见：
 - [REST API 对接文档 (docs/API.md)](docs/API.md)
 - [OpenAPI 3.0.3 规范 (docs/openapi.yaml)](docs/openapi.yaml)
+
+启动服务后，将以下内容保存为 `plan.json`（替换为实际账号）：
+
+```json
+{
+  "profiles": ["账号A", "账号B"],
+  "sync": {
+    "datasets": ["store", "voucher", "profit", "income"],
+    "channel": "kaidianbao",
+    "vars": {
+      "begin_time": "{{yesterday_start_ts}}",
+      "end_time": "{{yesterday_end_ts}}",
+      "report_date": "{{yesterday}}"
+    }
+  },
+  "analyze": true,
+  "poll_interval_ms": 10000,
+  "export_timeout_secs": 1800
+}
+```
+
+```powershell
+$env:AGENT_MEITUAN_API_TOKEN = '<与 serve 相同的 Token>'
+agent-meituan jobs submit --plan ./plan.json
+agent-meituan jobs list
+agent-meituan jobs status <返回的ID>
+# 中断或超时后继续查询已有导出，不重新预生成：
+agent-meituan jobs resume <返回的ID>
+```
+
+提交立即返回。导出等待不阻塞其他目标和下一个账号采集；各账号数据齐备后立即生成独立概览。文件保存在 `downloads/.jobs/<ID>/accounts/<PROFILE>/`，避免账号混算和同日覆盖。业务日期模板在提交时固定，服务重启后需显式恢复。提交结果未知或限流时明确失败，不自动取日期不匹配的历史报表。
+
+自动概览尚未套用品牌、经营门店名单，最终经营日报仍需按 Skill 规则筛选；仅 XLSX 的任务保存原文件，由 AI 的表格工具继续分析。
 
 ---
 

@@ -58,8 +58,9 @@ pub async fn run_embedded_login(cfg: &LoginConfig) -> Result<SessionData> {
 fn capture_in_webview(cfg: &LoginConfig, profile_dir: PathBuf) -> Result<Capture> {
     let mut event_loop = EventLoop::new();
     let window = WindowBuilder::new()
-        .with_title(format!("美团{}登录 · agent-meituan", cfg.platform.label()))
-        .with_inner_size(LogicalSize::new(1100.0, 780.0))
+        .with_title(format!("美团{} · 登录", cfg.platform.label()))
+        .with_inner_size(LogicalSize::new(1180.0, 820.0))
+        .with_min_inner_size(LogicalSize::new(820.0, 620.0))
         .build(&event_loop)
         .context("failed to create WebView2 login window")?;
     let mut context = WebContext::new(Some(profile_dir));

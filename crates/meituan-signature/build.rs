@@ -16,9 +16,7 @@ fn main() {
 
     if local_signer.is_file() {
         println!("cargo:rustc-cfg=has_local_signer");
-        println!(
-            "cargo:warning=已检测到本地加签模块（crates/meituan-signer），将启用单进程内加签"
-        );
+        println!("cargo:warning=已检测到本地加签模块（crates/meituan-signer），将启用单进程内加签");
     } else {
         println!(
             "cargo:warning=未检测到 crates/meituan-signer，本地加签能力已停用；如需 mtgsig 请使用 --signer-url 指向签名服务"

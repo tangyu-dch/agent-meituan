@@ -104,6 +104,9 @@ pub enum Commands {
     /// Fetch or import Meituan datasets and store them in SQLite/Postgres/MySQL/ClickHouse/MongoDB
     Sync(Box<SyncArgs>),
 
+    /// Submit and inspect background multi-account collection and analysis jobs
+    Jobs(JobsArgs),
+
     /// Initialize or inspect database tables/collections across storage backends
     Db(DbArgs),
 
@@ -127,6 +130,42 @@ pub enum Commands {
     /// Smoke-test every dataset in one shot: rows / elapsed / status per dataset
     #[command(alias = "selftests")]
     Selftest(SelftestArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct JobsArgs {
+    /// Running background service, e.g. http://127.0.0.1:8787
+    #[arg(
+        long,
+        default_value = "http://127.0.0.1:8787",
+        env = "AGENT_MEITUAN_API_URL"
+    )]
+    pub server: String,
+    #[arg(long, env = "AGENT_MEITUAN_API_TOKEN")]
+    pub token: Option<String>,
+    #[command(subcommand)]
+    pub command: JobsCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum JobsCommand {
+    /// Submit a JSON plan and return immediately
+    Submit {
+        #[arg(long)]
+        plan: PathBuf,
+    },
+    List,
+    Status {
+        id: String,
+    },
+    /// Stop local work; an upstream export already submitted may continue
+    Cancel {
+        id: String,
+    },
+    /// Continue unfinished targets using saved export identifiers
+    Resume {
+        id: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -184,7 +223,7 @@ pub struct McpArgs {
     pub target: DbTargetArgs,
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Clone, Args)]
 pub struct ServeArgs {
     /// Listen address (IP:PORT) for the REST API and HTTP MCP server
     #[arg(long, default_value = "127.0.0.1:8787", env = "AGENT_MEITUAN_LISTEN")]
@@ -590,7 +629,7 @@ impl From<DbModeArg> for meituan_storage::DbIsolationMode {
     }
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Clone, Args)]
 pub struct DbTargetArgs {
     /// Storage backend (defaults to sqlite for 'db' commands; pass explicitly to write 'sync' output to a database)
     #[arg(long, value_enum, env = "AGENT_MEITUAN_BACKEND")]

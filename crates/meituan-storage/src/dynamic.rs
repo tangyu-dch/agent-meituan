@@ -1186,6 +1186,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preserves_voucher_product_and_actual_verification_without_inferring_store() {
+        let schemas = load_builtin_schemas().unwrap();
+        let items = vec![
+            serde_json::json!({"couponCode":"00123", "orderId":"ORDER-1",
+                "dealId":-1574008886_i64, "longDealId":2720958410_i64,
+                "dealName":"草莓套餐", "verifyPoiId":"00999", "verifyPoi":"关联店",
+                "verifyTime":1796659200_i64, "status":3}),
+            serde_json::json!({"couponCode":"00124", "orderId":"ORDER-1",
+                "longDealId":2720958410_i64, "dealName":"草莓套餐",
+                "verifyPoiId":null, "verifyPoi":null, "verifyTime":0, "status":1}),
+        ];
+        let ctx = TemplateContext::new("fixture-account");
+        let batch = parse_dynamic_records(
+            "voucher",
+            &schemas["voucher"],
+            "fixture-account",
+            &items,
+            &ctx,
+        )
+        .unwrap();
+        let rows = batch.to_json_rows();
+        assert_eq!(rows[0]["product_id"], "2720958410");
+        assert_eq!(rows[0]["project_name"], "草莓套餐");
+        assert_eq!(rows[0]["verify_poi_id"], "00999");
+        assert_eq!(rows[0]["verify_poi_name"], "关联店");
+        assert_eq!(rows[0]["verify_time"], "1796659200");
+        assert_eq!(rows[0]["order_no"], rows[1]["order_no"]);
+        assert_ne!(batch.rows[0].record_key, batch.rows[1].record_key);
+        assert_eq!(rows[1]["verify_poi_id"], "");
+        assert!(rows[1]["verify_poi_name"].is_null());
+
+        let mut ctx = ctx;
+        ctx.set_var("report_date", "2026-12-08");
+        let profit = parse_dynamic_records(
+            "profit",
+            &schemas["profit"],
+            "fixture-account",
+            &[serde_json::json!({"name":"套餐", "due":"19.16"})],
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(profit.to_json_rows()[0]["report_date"], "2026-12-08");
+    }
+
+    #[test]
     fn builds_dynamic_ddl_and_parses_nested_json_with_defaults() {
         let schema: DynamicSchemaDef = serde_json::from_str(
             r#"{
@@ -1298,7 +1343,7 @@ mod tests {
 
         let default_manifest = load_builtin_manifest_value().unwrap();
         let targets = default_manifest["targets"].as_array().unwrap();
-        assert_eq!(targets.len(), 21);
+        assert_eq!(targets.len(), 23);
         for target in targets {
             let ds = target["dataset"].as_str().unwrap();
             let ch = target["channel"]
@@ -1317,7 +1362,7 @@ mod tests {
         assert_eq!(msg_target["pagination"]["stop_when_true_path"], "data.end");
 
         let all_schemas = load_builtin_schemas().unwrap();
-        assert_eq!(all_schemas.len(), 21);
+        assert_eq!(all_schemas.len(), targets.len());
         for target in targets {
             let ds = target["dataset"].as_str().unwrap();
             let schema = all_schemas

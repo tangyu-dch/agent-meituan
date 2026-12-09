@@ -147,20 +147,20 @@ async fn execute(cli: Cli) -> Result<(String, Vec<ResolvedNotifyRule>, Result<u8
             commands::request::run(&profile, &session_path, &args, cli.json).await
         }
         Commands::Sync(args) => commands::sync::run(&profile, &session_path, &args, cli.json).await,
+        Commands::Jobs(args) => commands::jobs::run_cli(&args).await.map(|()| 0),
         Commands::Db(args) => commands::db::run(&profile, &args, cli.json)
             .await
             .map(|()| 0),
-        Commands::Analyze(args) => commands::analyze::run(&args, cli.json)
-            .await
-            .map(|()| 0),
+        Commands::Analyze(args) => commands::analyze::run(&args, cli.json).await.map(|()| 0),
         Commands::Schema(args) => commands::schema::run(&profile, &session_path, &args, cli.json),
         Commands::Browser => commands::browser::run(cli.json).map(|()| 0),
         Commands::Serve(args) => commands::serve::run(&profile, &args).await.map(|()| 0),
         Commands::Mcp(args) => commands::mcp::run(&profile, cli.session_file.as_deref(), *args)
             .await
             .map(|()| 0),
-        Commands::Selftest(args) => commands::selftest::run(&profile, &args, cli.json)
-            .map(|code| code.clamp(0, 255) as u8),
+        Commands::Selftest(args) => {
+            commands::selftest::run(&profile, &args, cli.json).map(|code| code.clamp(0, 255) as u8)
+        }
     };
 
     Ok((profile, cli_rules, res))

@@ -1142,7 +1142,10 @@ async fn full_cli_import_verify_request_export_logout_flow() {
     assert!(out.status.success());
     let val_rep: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(val_rep["ok"], true);
-    assert_eq!(val_rep["checked_targets"], 21);
+    assert_eq!(
+        val_rep["checked_targets"].as_u64().unwrap() as usize,
+        meituan_storage::load_builtin_schemas().unwrap().len()
+    );
 
     // Per-JSON help via both `schema help <DATASET>` and `sync <DATASET> --help`
     let out = Command::new(bin)

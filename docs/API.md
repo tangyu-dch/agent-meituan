@@ -1,6 +1,6 @@
 # `agent-meituan` REST API 与 MCP 对接文档
 
-本文档描述 `agent-meituan serve` 提供的 **HTTP/1.1 JSON REST API** 与 **MCP HTTP 接口**。Tauri 桌面工作台通过该 REST API 操作。
+本文档描述 `agent-meituan serve` 提供的 **HTTP/1.1 JSON REST API** 与 **MCP HTTP 接口**，供 Skill、CLI 后台任务客户端和 HTTP 集成使用。Tauri 只保留登录入口。
 
 > [!IMPORTANT]
 > 本服务负责托管本地已授权的 Meituan 会话、执行声明式采集任务与查询本地数据库。如需自动生成 `mtgsig` 签名，可通过启动参数 `--signer-url` / `--h5guard-js`（或请求体同名字段）启用；本工具**不会**绕过登录认证或滑块/验证码（CAPTCHA）。遇到网关风控或会话过期时，接口会返回明确错误并可通过配置触发消息通知。
@@ -52,12 +52,16 @@ sequenceDiagram
     Desktop->>Server: POST /api/v1/profiles/{name}/import (推送 Session JSON)
     App->>Server: POST /api/v1/profiles/{name}/check (检查会话可用性)
     Server-->>App: { valid: true, expires_in_secs: ... }
-    App->>Server: POST /api/v1/sync (按 dataset 或内联 manifest 触发采集/导出)
-    Server->>Upstream: 携带 Cookie (+ 可选外部 mtgsig) 请求或轮询导出
+    App->>Server: POST /api/v1/jobs (账号与数据集计划)
+    Server-->>App: 202 Accepted { job.id }
+    Server->>Upstream: 提交导出，继续采集其他数据
+    loop 按配置的间隔
+        Server->>Upstream: 查询已提交导出状态
+    end
     Upstream-->>Server: JSON / CSV / 文件流
-    Server->>Server: 提取字段并落库 (SQLite / PG / MySQL) 或保存下载文件
-    Server-->>App: 200 OK { ok: true, results, downloads }
-    App->>Server: POST /api/v1/db/query 或 GET /api/v1/downloads/{name}
+    Server->>Server: 单账号文件齐备后分析，同时采集后续账号
+    App->>Server: GET /api/v1/jobs/{id}
+    Server-->>App: 账号进度、采集结果、报告路径
 ```
 
 ---
@@ -249,6 +253,41 @@ Authorization: Bearer <TOKEN>
 ---
 
 ### 4.4 执行同步、抓取与文件导出
+
+#### 后台任务：`POST /api/v1/jobs`
+
+多账号和预生成导出推荐使用后台队列。请求立即返回 HTTP 202 和 `job.id`，不需要保持提交连接。普通采集按账号顺序执行；每个账号提前提交导出并定时查询，等待时继续普通采集和后续账号；账号所有目标完成后立即独立分析。全局网络并发上限 4。
+
+```json
+{
+  "profiles": ["账号A", "账号B"],
+  "sync": {
+    "channel": "kaidianbao",
+    "datasets": ["store", "voucher", "profit", "income"],
+    "vars": {
+      "begin_time": "{{yesterday_start_ts}}",
+      "end_time": "{{yesterday_end_ts}}",
+      "report_date": "{{yesterday}}"
+    }
+  },
+  "analyze": true,
+  "poll_interval_ms": 10000,
+  "export_timeout_secs": 1800
+}
+```
+
+`sync` 复用下面同步参数，队列仅接受 CSV 输出和只读目标；必须指定内置数据集或提供显式 Manifest。业务日期模板在提交时冻结，数据按任务、账号、目标隔离保存，不覆盖普通每日 CSV。`date` 是可选报告筛选条件，不替代请求业务日期。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/v1/jobs` | 查询本服务保存的任务 |
+| `GET /api/v1/jobs/{id}` | 查看账号、目标状态、轮询次数、下一次查询时间、结果文件和报表路径 |
+| `POST /api/v1/jobs/{id}/cancel` | 停止本地任务；上游生成可能仍继续 |
+| `POST /api/v1/jobs/{id}/resume` | 跳过成功目标，继续查询保存的导出任务；不会重复提交已保存 taskId 的导出 |
+
+服务退出后任务停止，重启后显示 `interrupted`，需要显式恢复。提交结果未知会阻止自动重发，需先核实上游任务；缺 taskId 不再使用任意历史文件。状态 `waiting_export` 不等于无数据，`failed` 不等于完整采集。当前自动报告是单账号文件概览，品牌、经营名单仍需过滤；XLSX 仅下载，需另行读取分析。
+
+CLI 对应 `jobs submit --plan plan.json`、`jobs list`、`jobs status ID`、`jobs cancel ID`、`jobs resume ID`，使用 `--server` / `AGENT_MEITUAN_API_URL` 和 `--token` / `AGENT_MEITUAN_API_TOKEN` 连接独立常驻的 `serve`。
 
 #### `POST /api/v1/sync`
 

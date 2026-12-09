@@ -13,9 +13,8 @@ use meituan_session::{SessionData, load_session, now_epoch_secs};
 use meituan_storage::{
     DatasetBatch, DatasetKind, DynamicBatch, DynamicSchemaDef, InputFormat, StorageEngine,
     SyncWriteReport, TemplateContext, dedupe_by_record_key, extract_dot_path,
-    extract_items_with_path,
-    load_builtin_manifest_json, load_builtin_schemas, parse_dataset_payload, parse_dataset_records,
-    parse_dynamic_records, parse_timestamp_ms,
+    extract_items_with_path, load_builtin_manifest_json, load_builtin_schemas,
+    parse_dataset_payload, parse_dataset_records, parse_dynamic_records, parse_timestamp_ms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -611,7 +610,8 @@ async fn run_single(
     if !sync_uses_database(args) {
         let tables = build_table_mapping(&args.target, override_pair)?;
         let table_name = tables.table_for(dataset);
-        let csv_report = write_batch_csv_file(&args.csv_dir, profile, &table_name, &mut batch.dynamic)?;
+        let csv_report =
+            write_batch_csv_file(&args.csv_dir, profile, &table_name, &mut batch.dynamic)?;
         if as_json {
             let mut val = serde_json::to_value(&csv_report)?;
             val["output"] = Value::String("csv".to_string());
@@ -1368,314 +1368,288 @@ async fn run_export_trigger_and_poll(
     export: &ExportConfig,
     ctx: &mut TemplateContext,
 ) -> Result<(Option<String>, Option<u8>)> {
-    let trigger_raw = export
-        .trigger_url
-        .as_deref()
-        .or(item.url.as_deref())
-        .context("export config requires 'trigger_url' or target 'url'")?;
+    use super::export_task::{self, Checkpoint};
     if let Some(reason) = &item.deprecated {
         bail!("dataset 已下线（deprecated）：{reason}");
     }
-    let trigger_url = ctx.render(trigger_raw)?;
-    let trigger_method = match export.trigger_method.as_deref() {
-        Some(m) => parse_http_method(m)?,
-        None => reqwest::Method::POST,
-    };
-    let mut trigger_headers = render_all(ctx, &args.headers)?;
-    trigger_headers.extend(render_all(ctx, &item.headers)?);
-    trigger_headers.extend(render_all(ctx, &export.trigger_headers)?);
-    let trigger_data = export
-        .trigger_data
-        .as_deref()
-        .or(item.data.as_deref())
-        .or(args.data.as_deref())
-        .map(|d| ctx.render(d))
-        .transpose()?;
+    let observer = export_task::current();
     let placement = match item.mtgsig_placement.as_deref() {
         Some(p) => parse_mtgsig_placement(p)?,
         None => args.mtgsig_placement.into(),
     };
     let h5guard = target_h5guard(args, item)?;
-    let mtgsig = if h5guard.is_some() || args.signer_url.is_some() {
-        None
-    } else {
-        item.mtgsig.clone().or_else(|| args.mtgsig.clone())
-    };
-
-    let trigger_started_ms = (now_epoch_secs() * 1000.0) as i64;
-    let (trigger_bytes, early_exit) = fetch_url_bytes_with_session(
-        session,
-        &trigger_url,
-        trigger_method,
-        trigger_headers,
-        mtgsig,
-        placement,
-        args.signer_url.clone(),
-        h5guard.clone(),
-        trigger_data,
-        args.data_file.clone(),
-        args.retries,
-        args.allow_expired,
-        true,
-    )
-    .await?;
-    if let Some(code) = early_exit {
-        return Ok((None, Some(code)));
-    }
-    let trigger_rep = trigger_bytes.context("missing export trigger response")?;
-    let trigger_text = decode_utf8_payload(&trigger_rep.body)?;
-    let trigger_json: Value = serde_json::from_str(&trigger_text)
-        .context("export trigger response must be valid JSON")?;
-
-    if let Some(task_id_path) = &export.task_id_path
-        && let Some(val) = extract_dot_path(&trigger_json, task_id_path)
-        && let Some(task_id) = value_to_scalar_string(val)
-    {
-        ctx.set_var("task_id", task_id);
-    }
-
-    // 兜底：触发端被限流（如 income 的 60 分钟一次）时，上游不会返回 taskId，
-    // 此时直接到下载记录列表里取最近的已完成任务，避免整条链路判失败。
-    let task_unresolved = ctx
-        .vars
-        .get("task_id")
-        .map(|v| v.trim().is_empty())
-        .unwrap_or(true);
-    if task_unresolved {
-        let upstream_msg = trigger_json
-            .get("error")
-            .and_then(|e| e.get("message"))
-            .and_then(Value::as_str)
-            .or_else(|| trigger_json.get("message").and_then(Value::as_str))
-            .unwrap_or("");
-        if let Some(poll_raw) = export.poll_url.as_deref()
-            && let Some(list_path) = export.poll_list_path.as_deref()
-        {
-            eprintln!(
-                "note: 导出任务提交被上游拒绝（{}），改为复用下载记录里最近一次已完成的文件",
-                if upstream_msg.is_empty() {
-                    "未返回 taskId"
-                } else {
-                    upstream_msg
-                }
-            );
-            let poll_url = ctx.render(poll_raw)?;
-            let mut poll_headers = render_all(ctx, &args.headers)?;
-            poll_headers.extend(render_all(ctx, &export.poll_headers)?);
-            let poll_method = match export.poll_method.as_deref() {
-                Some(m) => parse_http_method(m)?,
-                None => reqwest::Method::GET,
-            };
-            let poll_data = export
-                .poll_data
-                .as_deref()
-                .map(|d| ctx.render(d))
-                .transpose()?;
-            let (poll_bytes, _code) = fetch_url_bytes_with_session(
-                session,
-                &poll_url,
-                poll_method,
-                poll_headers,
-                None,
-                placement,
-                args.signer_url.clone(),
-                h5guard.clone(),
-                poll_data,
-                None,
-                args.retries,
-                args.allow_expired,
-                true,
-            )
-            .await?;
-            if let Some(poll_rep) = poll_bytes {
-                let poll_text = decode_utf8_payload(&poll_rep.body)?;
-                let poll_json: Value =
-                    serde_json::from_str(&poll_text).context("export poll response must be valid JSON")?;
-                if let Some(arr) = extract_dot_path(&poll_json, list_path).and_then(Value::as_array) {
-                    let ready_hit = arr.iter().find(|item| {
-                        let st = export
-                            .status_path
-                            .as_deref()
-                            .and_then(|p| extract_dot_path(item, p))
-                            .and_then(value_to_scalar_string);
-                        let url = export
-                            .download_url_path
-                            .as_deref()
-                            .and_then(|p| extract_dot_path(item, p))
-                            .and_then(value_to_scalar_string);
-                        let ready = match st {
-                            Some(st) => export
-                                .ready_values
-                                .iter()
-                                .any(|r| r.eq_ignore_ascii_case(&st))
-                                || export.ready_values.is_empty(),
-                            None => false,
-                        };
-                        ready && url.map(|u| !u.is_empty()).unwrap_or(false)
-                    });
-                    if let Some(hit) = ready_hit {
-                        if let Some(tid) = export
-                            .match_field
-                            .as_deref()
-                            .and_then(|p| extract_dot_path(hit, p))
-                            .and_then(value_to_scalar_string)
-                        {
-                            ctx.set_var("task_id", tid);
-                        }
-                        if let Some(fname) = extract_candidate_filename(hit, export) {
-                            ctx.set_var("matched_filename", fname);
-                        }
-                        if let Some(url) = export
-                            .download_url_path
-                            .as_deref()
-                            .and_then(|p| extract_dot_path(hit, p))
-                            .and_then(value_to_scalar_string)
-                            && !url.is_empty()
-                        {
-                            return Ok((Some(url), None));
-                        }
-                    }
-                }
-            }
+    let saved = observer.as_ref().map(|o| o.load()).transpose()?.flatten();
+    let mut checkpoint = if let Some(saved) = saved {
+        if !saved.submitted {
             bail!(
-                "导出任务被上游拒绝，且下载记录中没有可用的已完成文件，请稍后重试或到【财务管理-下载管理】查看"
+                "预生成提交结果未知；为避免重复提交，不自动重试。请先在上游下载管理核实任务，再显式创建新任务"
             );
         }
-        bail!("导出任务提交未返回 taskId，且未配置 poll_url，无法继续");
-    }
-
-    if let Some(trig_fname_path) = &export.trigger_filename_path
-        && let Some(val) = extract_dot_path(&trigger_json, trig_fname_path)
-        && let Some(fname) = value_to_scalar_string(val)
-        && !fname.is_empty()
-    {
-        ctx.set_var("expected_filename", fname);
-    }
-
-    if let Some(dl_path) = &export.download_url_path
-        && let Some(url) = extract_dot_path(&trigger_json, dl_path).and_then(value_to_scalar_string)
-        && !url.is_empty()
-    {
-        return Ok((Some(url), None));
-    }
-
-    let poll_raw = export.poll_url.as_deref().context(
-        "export trigger did not return download_url_path and no 'poll_url' was configured",
-    )?;
-    let poll_method = match export.poll_method.as_deref() {
-        Some(m) => parse_http_method(m)?,
-        None => reqwest::Method::GET,
+        for (key, value) in &saved.vars {
+            ctx.set_var(key, value);
+        }
+        saved
+    } else {
+        for key in [
+            "task_id",
+            "file_id",
+            "expected_filename",
+            "matched_filename",
+        ] {
+            ctx.vars.remove(key);
+        }
+        let mut checkpoint = Checkpoint {
+            trigger_started_ms: (now_epoch_secs() * 1000.0) as i64,
+            ..Checkpoint::default()
+        };
+        let trigger_raw = export
+            .trigger_url
+            .as_deref()
+            .or(item.url.as_deref())
+            .context("export config requires 'trigger_url' or target 'url'")?;
+        let trigger_url = ctx.render(trigger_raw)?;
+        let trigger_method = export
+            .trigger_method
+            .as_deref()
+            .map(parse_http_method)
+            .transpose()?
+            .unwrap_or(reqwest::Method::POST);
+        let mut headers = render_all(ctx, &args.headers)?;
+        headers.extend(render_all(ctx, &item.headers)?);
+        headers.extend(render_all(ctx, &export.trigger_headers)?);
+        let data = export
+            .trigger_data
+            .as_deref()
+            .or(item.data.as_deref())
+            .or(args.data.as_deref())
+            .map(|d| ctx.render(d))
+            .transpose()?;
+        let mtgsig = if h5guard.is_some() || args.signer_url.is_some() {
+            None
+        } else {
+            item.mtgsig.clone().or_else(|| args.mtgsig.clone())
+        };
+        if let Some(o) = &observer {
+            // Journal before sending: losing a response must not silently submit twice.
+            o.save(&checkpoint)?;
+            o.update("submitting_export", 0, None);
+        }
+        let (response, code) = fetch_url_bytes_with_session(
+            session,
+            &trigger_url,
+            trigger_method,
+            headers,
+            mtgsig,
+            placement,
+            args.signer_url.clone(),
+            h5guard.clone(),
+            data,
+            args.data_file.clone(),
+            // Triggering is not idempotent. Network retries can create duplicate tasks.
+            0,
+            args.allow_expired,
+            true,
+        )
+        .await?;
+        if let Some(code) = code {
+            return Ok((None, Some(code)));
+        }
+        let response = response.context("missing export trigger response")?;
+        let trigger: Value = serde_json::from_str(&decode_utf8_payload(&response.body)?)
+            .context("export trigger response must be valid JSON")?;
+        if let Some(path) = &export.task_id_path
+            && let Some(id) = extract_dot_path(&trigger, path).and_then(value_to_scalar_string)
+            && !id.trim().is_empty()
+        {
+            ctx.set_var("task_id", id);
+        }
+        if let Some(path) = &export.trigger_filename_path
+            && let Some(name) = extract_dot_path(&trigger, path).and_then(value_to_scalar_string)
+            && !name.is_empty()
+        {
+            ctx.set_var("expected_filename", name);
+        }
+        checkpoint.direct_url = export
+            .download_url_path
+            .as_deref()
+            .and_then(|p| extract_dot_path(&trigger, p))
+            .and_then(value_to_scalar_string)
+            .filter(|url| !url.is_empty());
+        if export.task_id_path.is_some()
+            && checkpoint.direct_url.is_none()
+            && ctx
+                .vars
+                .get("task_id")
+                .is_none_or(|id| id.trim().is_empty())
+        {
+            bail!(
+                "导出未返回 taskId（可能被限流）；不复用无法核实日期的历史文件。已有后台任务请使用 jobs resume 继续查询"
+            );
+        }
+        checkpoint.submitted = true;
+        capture_export_vars(ctx, &mut checkpoint);
+        if let Some(o) = &observer {
+            o.save(&checkpoint)?;
+        }
+        checkpoint
     };
-
-    let mut pinned_file_id: Option<String> = None;
-    for attempt in 0..export.max_polls {
-        if attempt > 0 && export.poll_interval_ms > 0 {
-            tokio::time::sleep(Duration::from_millis(export.poll_interval_ms)).await;
+    if let Some(url) = &checkpoint.direct_url {
+        if let Some(o) = &observer {
+            o.update("downloading", checkpoint.polls, None);
+        }
+        return Ok((Some(url.clone()), None));
+    }
+    let poll_raw = export
+        .poll_url
+        .as_deref()
+        .context("export requires poll_url")?;
+    let poll_method = export
+        .poll_method
+        .as_deref()
+        .map(parse_http_method)
+        .transpose()?
+        .unwrap_or(reqwest::Method::GET);
+    let interval = observer
+        .as_ref()
+        .map_or(export.poll_interval_ms, |o| o.poll_interval_ms);
+    let max_polls = observer.as_ref().map_or(export.max_polls, |o| o.max_polls);
+    for attempt in 0..max_polls {
+        if let Some(o) = &observer {
+            o.update(
+                "waiting_export",
+                checkpoint.polls,
+                Some(
+                    now_epoch_secs()
+                        + if attempt > 0 {
+                            interval as f64 / 1000.0
+                        } else {
+                            0.0
+                        },
+                ),
+            );
+        }
+        if attempt > 0 && interval > 0 {
+            tokio::time::sleep(Duration::from_millis(interval)).await;
         }
         let poll_url = ctx.render(poll_raw)?;
-        let mut poll_headers = render_all(ctx, &args.headers)?;
-        poll_headers.extend(render_all(ctx, &export.poll_headers)?);
-        let poll_data = export
+        let mut headers = render_all(ctx, &args.headers)?;
+        headers.extend(render_all(ctx, &export.poll_headers)?);
+        let data = export
             .poll_data
             .as_deref()
             .map(|d| ctx.render(d))
             .transpose()?;
-        let (poll_bytes, code) = fetch_url_bytes_with_session(
+        let (response, code) = fetch_url_bytes_with_session(
             session,
             &poll_url,
             poll_method.clone(),
-            poll_headers,
+            headers,
             None,
             placement,
             args.signer_url.clone(),
             h5guard.clone(),
-            poll_data,
+            data,
             None,
             args.retries,
             args.allow_expired,
             true,
         )
         .await?;
-        if let Some(c) = code {
-            return Ok((None, Some(c)));
+        if let Some(code) = code {
+            return Ok((None, Some(code)));
         }
-        let poll_rep = poll_bytes.context("missing export poll response")?;
-        let poll_text = decode_utf8_payload(&poll_rep.body)?;
-        let poll_json: Value =
-            serde_json::from_str(&poll_text).context("export poll response must be valid JSON")?;
-
-        let status_source: &Value = if let Some(list_path) = &export.poll_list_path {
-            let Some(arr) = extract_dot_path(&poll_json, list_path).and_then(Value::as_array)
-            else {
+        let response = response.context("missing export poll response")?;
+        let poll: Value = serde_json::from_str(&decode_utf8_payload(&response.body)?)
+            .context("export poll response must be valid JSON")?;
+        checkpoint.polls += 1;
+        let status_source = if let Some(path) = &export.poll_list_path {
+            let matched =
+                if let Some(items) = extract_dot_path(&poll, path).and_then(Value::as_array) {
+                    find_matching_export_record(
+                        items,
+                        export,
+                        ctx,
+                        checkpoint.pinned_file_id.as_deref(),
+                        checkpoint.trigger_started_ms,
+                    )?
+                } else {
+                    None
+                };
+            let Some(matched) = matched else {
+                if let Some(o) = &observer {
+                    o.save(&checkpoint)?;
+                }
                 continue;
             };
-            let Some(matched) = find_matching_export_record(
-                arr,
-                export,
-                ctx,
-                pinned_file_id.as_deref(),
-                trigger_started_ms,
-            )?
-            else {
-                continue;
-            };
-            if let Some(id_path) = &export.file_id_path
-                && let Some(fid) =
-                    extract_dot_path(matched, id_path).and_then(value_to_scalar_string)
+            if let Some(path) = &export.file_id_path
+                && let Some(id) = extract_dot_path(matched, path).and_then(value_to_scalar_string)
             {
-                pinned_file_id = Some(fid.clone());
-                ctx.set_var("file_id", fid);
+                checkpoint.pinned_file_id = Some(id.clone());
+                ctx.set_var("file_id", id);
             }
-            if let Some(fname) = extract_candidate_filename(matched, export) {
-                ctx.set_var("matched_filename", fname);
+            if let Some(name) = extract_candidate_filename(matched, export) {
+                ctx.set_var("matched_filename", name);
             }
             matched
         } else {
-            &poll_json
+            &poll
         };
-
-        let status_str = export
+        capture_export_vars(ctx, &mut checkpoint);
+        if let Some(o) = &observer {
+            o.save(&checkpoint)?;
+        }
+        let status = export
             .status_path
             .as_deref()
             .and_then(|p| extract_dot_path(status_source, p))
             .and_then(value_to_scalar_string);
-
-        if let Some(st) = &status_str
-            && export
+        if status.as_ref().is_some_and(|s| {
+            export
                 .failed_values
                 .iter()
-                .any(|f| f.eq_ignore_ascii_case(st))
-        {
-            bail!("export task failed with status '{st}'");
+                .any(|f| f.eq_ignore_ascii_case(s))
+        }) {
+            bail!("export task failed with status '{}'", status.unwrap());
         }
-
-        let dl_url = export
+        let url = export
             .download_url_path
             .as_deref()
             .and_then(|p| extract_dot_path(status_source, p))
             .and_then(value_to_scalar_string)
             .filter(|u| !u.is_empty());
-
-        let is_ready = if !export.ready_values.is_empty() {
-            status_str.as_deref().is_some_and(|st| {
+        let ready = if export.ready_values.is_empty() {
+            url.is_some()
+        } else {
+            status.as_ref().is_some_and(|s| {
                 export
                     .ready_values
                     .iter()
-                    .any(|r| r.eq_ignore_ascii_case(st))
+                    .any(|r| r.eq_ignore_ascii_case(s))
             })
-        } else {
-            dl_url.is_some()
         };
-
-        if is_ready && let Some(url) = dl_url {
+        if ready && let Some(url) = url {
+            if let Some(o) = &observer {
+                o.update("downloading", checkpoint.polls, None);
+            }
             return Ok((Some(url), None));
         }
     }
-
     bail!(
-        "export task timed out after {} polls without a ready download URL",
-        export.max_polls
+        "export task timed out after {max_polls} polls; 后台任务保留 taskId，可 jobs resume 继续查询，不重复预生成"
     )
+}
+
+fn capture_export_vars(ctx: &TemplateContext, checkpoint: &mut super::export_task::Checkpoint) {
+    for key in [
+        "task_id",
+        "file_id",
+        "expected_filename",
+        "matched_filename",
+    ] {
+        if let Some(value) = ctx.vars.get(key) {
+            checkpoint.vars.insert(key.to_string(), value.clone());
+        }
+    }
 }
 
 fn find_matching_export_record<'a>(
@@ -2833,6 +2807,12 @@ async fn fetch_url_bytes_with_session(
     allow_expired: bool,
     require_matching_cookies: bool,
 ) -> Result<(Option<HttpBytesReport>, Option<u8>)> {
+    let observer = super::export_task::current();
+    let _network_permit = if let Some(observer) = &observer {
+        Some(observer.network.acquire().await?)
+    } else {
+        None
+    };
     let req_opts = RequestOptions {
         url: url.to_string(),
         method,
@@ -2889,7 +2869,13 @@ fn dump_http_exchange(dir: &str, resp: &HttpBytesReport) {
     }
     let safe: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let dir = Path::new(dir);
     if std::fs::create_dir_all(dir).is_err() {

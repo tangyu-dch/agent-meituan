@@ -93,13 +93,9 @@ fn run_files(args: &AnalyzeFilesArgs, as_json: bool) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
     }
-    let files: Vec<DiscoveredFileInfo> = serde_json::from_value(
-        report
-            .get("files")
-            .cloned()
-            .unwrap_or_else(|| json!([])),
-    )
-    .unwrap_or_default();
+    let files: Vec<DiscoveredFileInfo> =
+        serde_json::from_value(report.get("files").cloned().unwrap_or_else(|| json!([])))
+            .unwrap_or_default();
     println!(
         "Data files in '{}' ({}):",
         report["dir"].as_str().unwrap_or("./downloads"),
@@ -285,7 +281,16 @@ pub(crate) async fn summary_report_value(
     let mut summaries = Vec::with_capacity(loaded.len());
     for tbl in &loaded {
         let rows = if let Some(w) = where_clause.map(str::trim).filter(|s| !s.is_empty()) {
-            let sql = build_flag_sql(&tbl.input.table_name, &[], Some(w), &[], &[], None, false, 100_000)?;
+            let sql = build_flag_sql(
+                &tbl.input.table_name,
+                &[],
+                Some(w),
+                &[],
+                &[],
+                None,
+                false,
+                100_000,
+            )?;
             query_in_memory_tables(&mem_inputs, &sql).await?
         } else {
             tbl.input.rows.clone()
@@ -379,8 +384,7 @@ pub(crate) async fn preset_report_value(
             dir.display()
         );
     }
-    let table_names: BTreeSet<String> =
-        loaded.iter().map(|t| t.input.table_name.clone()).collect();
+    let table_names: BTreeSet<String> = loaded.iter().map(|t| t.input.table_name.clone()).collect();
     let mem_inputs: Vec<MemoryTableInput> = loaded.iter().map(|t| t.input.clone()).collect();
     let top_n = top.clamp(1, 200);
     let mut sections: Vec<Value> = Vec::new();
@@ -405,8 +409,8 @@ pub(crate) async fn preset_report_value(
     if want(AnalyzeReportKind::Profit)
         && (table_names.contains("profit_details") || table_names.contains("voucher_sales"))
     {
-        let sec = build_profit_section(&mem_inputs, &table_names, date_filter, top_n, &mut kpis)
-            .await?;
+        let sec =
+            build_profit_section(&mem_inputs, &table_names, date_filter, top_n, &mut kpis).await?;
         sections.push(sec);
     }
     if want(AnalyzeReportKind::Flow) && table_names.contains("flow_core_metrics") {
@@ -663,9 +667,9 @@ async fn build_profit_section(
         .await?;
         if let Some(first) = total.first() {
             summary = Value::Object(first.clone());
-            kpis.push(json!({"metric": "顾客实付总额(元)", "value": first.get("real_payed").cloned().unwrap_or(json!(0))}));
+            kpis.push(json!({"metric": "财务售价总额(元)", "value": first.get("real_payed").cloned().unwrap_or(json!(0))}));
             kpis.push(json!({"metric": "商家应得总额(元)", "value": first.get("due_amount").cloned().unwrap_or(json!(0))}));
-            kpis.push(json!({"metric": "净到手率(%)", "value": first.get("net_take_rate_pct").cloned().unwrap_or(Value::Null)}));
+            kpis.push(json!({"metric": "商家应得/财务售价(%)", "value": first.get("net_take_rate_pct").cloned().unwrap_or(Value::Null)}));
         }
     }
 
@@ -690,9 +694,22 @@ async fn build_profit_section(
         Vec::new()
     };
 
+    let mut notes = vec![
+        "商家应得与净售卖额是不同指标；收益数量、券记录数和独立订单数分别统计，不能互相替代。",
+        "本节汇总所有输入行，未自动限定经营门店名单。套餐适用门店不是经营门店名单；需按账号和门店 ID 预先筛选，名单外的真实交易单独列示。",
+        "profit 的 real_payed 对应财务售价，due_amount 对应商家应得，不能据此推算利润。report_date 缺省可能是采集日，应核验实际请求的业务日期范围。",
+    ];
+    if tables.contains("voucher_sales") {
+        notes.push("voucher_summary 是输入文件的售卖记录及采集时的退款状态；valid_vouchers 表示无退款且非退订的记录数，部分退款单独核验；不是当天核销收益，也不是独立订单数。");
+        if date_filter.is_some() {
+            notes.push("日期筛选未应用于 voucher_summary。需要按 buy_time 筛选输入后再计算售卖统计；核销收益使用收益流水，不能用购买日期代替核销日期。");
+        }
+    }
+
     Ok(json!({
         "id": "profit",
-        "title": "经营宝财务营收与利润汇总",
+        "title": "经营宝核销收益与售卖统计",
+        "notes": notes,
         "summary": summary,
         "by_date": by_date,
         "voucher_summary": voucher_summary,
@@ -958,7 +975,8 @@ fn resolve_loaded_tables(
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         let base_name = strip_date_suffix(&stem);
-        if !all_dates && inputs.is_empty() && !seen_prefixes.insert(base_name.to_ascii_lowercase()) {
+        if !all_dates && inputs.is_empty() && !seen_prefixes.insert(base_name.to_ascii_lowercase())
+        {
             continue;
         }
         let matched = match_schema_for_name(&base_name, &schemas);
@@ -968,7 +986,9 @@ fn resolve_loaded_tables(
                 .and_then(|(_, s)| s.table.clone())
                 .unwrap_or_else(|| sanitize_table_ident(&base_name))
         });
-        let entry = grouped.entry(table_name).or_insert_with(|| (matched.clone(), Vec::new()));
+        let entry = grouped
+            .entry(table_name)
+            .or_insert_with(|| (matched.clone(), Vec::new()));
         entry.1.push(path);
     }
 
@@ -1042,15 +1062,14 @@ fn find_matching_files_for_dataset(
             let base = strip_date_suffix(&stem).to_ascii_lowercase();
             if base == want
                 || stem == want
-                || want_table.as_deref().is_some_and(|t| base == t || stem == t)
+                || want_table
+                    .as_deref()
+                    .is_some_and(|t| base == t || stem == t)
             {
                 return true;
             }
             if let Some((matched_ds, matched_schema)) = match_schema_for_name(&base, schemas) {
-                let matched_tbl = matched_schema
-                    .table
-                    .as_deref()
-                    .map(str::to_ascii_lowercase);
+                let matched_tbl = matched_schema.table.as_deref().map(str::to_ascii_lowercase);
                 return matched_ds.eq_ignore_ascii_case(&want)
                     || matched_tbl.as_deref() == Some(want.as_str())
                     || want_table
@@ -1144,8 +1163,7 @@ fn sanitize_table_ident(raw: &str) -> String {
 }
 
 fn load_records_from_file(path: &Path) -> Result<ParsedRecords> {
-    let bytes =
-        fs::read(path).with_context(|| format!("failed to read '{}'", path.display()))?;
+    let bytes = fs::read(path).with_context(|| format!("failed to read '{}'", path.display()))?;
     let text = decode_utf8_payload(&bytes)?;
     let trimmed = text.trim_start_matches('\u{feff}').trim();
     if trimmed.is_empty() {
@@ -1175,7 +1193,10 @@ fn load_records_from_file(path: &Path) -> Result<ParsedRecords> {
                     vec![Value::Object(obj)]
                 }
             }
-            _ => bail!("JSON file '{}' must contain an object or array", path.display()),
+            _ => bail!(
+                "JSON file '{}' must contain an object or array",
+                path.display()
+            ),
         };
         let mut cols = Vec::new();
         let mut seen = BTreeSet::new();
@@ -1431,10 +1452,7 @@ fn profile_table(tbl: &LoadedTable, rows: &[Map<String, Value>]) -> Value {
                         .collect();
                     vals.sort();
                     if let (Some(first), Some(last)) = (vals.first(), vals.last()) {
-                        date_ranges.insert(
-                            col_name.clone(),
-                            json!({ "min": first, "max": last }),
-                        );
+                        date_ranges.insert(col_name.clone(), json!({ "min": first, "max": last }));
                     }
                 }
                 let mut counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -1619,9 +1637,8 @@ fn write_text_output(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent).with_context(|| {
-            format!("failed to create output directory '{}'", parent.display())
-        })?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create output directory '{}'", parent.display()))?;
     }
     fs::write(path, text.as_bytes())
         .with_context(|| format!("failed to write '{}'", path.display()))
@@ -1773,6 +1790,12 @@ fn format_preset_report_markdown(report: &Value) -> String {
                 "\n## {}\n\n",
                 sec["title"].as_str().unwrap_or("分析板块")
             ));
+            if let Some(notes) = sec.get("notes").and_then(Value::as_array) {
+                for note in notes.iter().filter_map(Value::as_str) {
+                    out.push_str(&format!("- {note}\n"));
+                }
+                out.push('\n');
+            }
             for key in [
                 "offline_or_unknown",
                 "by_city",
@@ -1811,11 +1834,84 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn store_scope_does_not_multiply_sales_by_package_coverage() {
+        let dir =
+            std::env::temp_dir().join(format!("agent_meituan_scope_test_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("voucher_sales.csv"),
+            "account_profile,voucher_id,order_no,product_id,project_name,verify_poi_id,verify_poi_name,buy_time,status,sale_price,refund_money\nshop,v1,o1,2720958410,草莓套餐,001,经营店,1796659200,3,100,0\nshop,v2,o1,2720958410,草莓套餐,002,关联店,1796659201,3,40,0\nshop,v3,o2,2720958410,草莓套餐,,,1796659202,1,20,0\nshop,v4,o3,2720958410,草莓套餐,001,经营店,1796745600,1,30,0\nother,v5,o4,2720958410,草莓套餐,001,经营店,1796659200,3,500,0\n").unwrap();
+        fs::write(
+            dir.join("scope.csv"),
+            "account_profile,poi_id,include_report\nshop,001,1\nshop,001,1\nshop,002,0\n",
+        )
+        .unwrap();
+        let inputs = vec![
+            format!("voucher_sales={}", dir.join("voucher_sales.csv").display()),
+            format!("scope={}", dir.join("scope.csv").display()),
+        ];
+        let sql = "SELECT v.product_id, MAX(v.project_name) AS project_name, COUNT(*) AS sale_records, SUM(v.sale_price - v.refund_money) AS net_sale FROM voucher_sales v WHERE v.account_profile = 'shop' AND CAST(v.buy_time AS INTEGER) >= 1796659200 AND CAST(v.buy_time AS INTEGER) < 1796745600 AND EXISTS (SELECT 1 FROM scope s WHERE s.account_profile = v.account_profile AND s.poi_id = v.verify_poi_id AND s.include_report = 1) GROUP BY v.product_id";
+        let result = query_report_value(
+            &dir,
+            &inputs,
+            &[],
+            false,
+            Some(sql),
+            &[],
+            None,
+            &[],
+            &[],
+            None,
+            false,
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["rows"][0]["product_id"], "2720958410");
+        assert_eq!(result["rows"][0]["project_name"], "草莓套餐");
+        assert_eq!(result["rows"][0]["sale_records"], 1);
+        assert_eq!(result["rows"][0]["net_sale"], 100.0);
+        let outside = sql.replace("AND EXISTS", "AND NOT EXISTS");
+        let result = query_report_value(
+            &dir,
+            &inputs,
+            &[],
+            false,
+            Some(&outside),
+            &[],
+            None,
+            &[],
+            &[],
+            None,
+            false,
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["rows"][0]["sale_records"], 2);
+        assert_eq!(result["rows"][0]["net_sale"], 60.0);
+        let report = preset_report_value(
+            &dir,
+            &inputs,
+            AnalyzeReportKind::Profit,
+            false,
+            Some("2026-12-08"),
+            10,
+        )
+        .await
+        .unwrap();
+        assert!(
+            report["markdown"]
+                .as_str()
+                .unwrap()
+                .contains("日期筛选未应用于 voucher_summary")
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn analyzes_joins_summarizes_and_reports_over_csv_files() {
-        let dir = std::env::temp_dir().join(format!(
-            "agent_meituan_analyze_test_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("agent_meituan_analyze_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
@@ -1866,17 +1962,10 @@ mod tests {
         assert_eq!(join_val["rows"][1]["show"], 0);
 
         // Summary + group-by without raw SQL.
-        let sum_val = summary_report_value(
-            &dir,
-            &[],
-            &["profit".to_string()],
-            false,
-            None,
-            &[],
-            &[],
-        )
-        .await
-        .unwrap();
+        let sum_val =
+            summary_report_value(&dir, &[], &["profit".to_string()], false, None, &[], &[])
+                .await
+                .unwrap();
         assert_eq!(sum_val["summaries"][0]["table"], "profit_details");
         assert_eq!(sum_val["summaries"][0]["row_count"], 1);
 
@@ -1916,7 +2005,10 @@ mod tests {
         assert_eq!(profit_sec["voucher_summary"][0]["net_sale"], 100.0);
         let md = rep_val["markdown"].as_str().unwrap();
         assert!(md.contains("门店列表与营业状态巡检"));
-        assert!(md.contains("经营宝财务营收与利润汇总"));
+        assert!(md.contains("经营宝核销收益与售卖统计"));
+        assert!(md.contains("套餐适用门店不是经营门店名单"));
+        assert!(md.contains("财务售价总额(元)"));
+        assert!(!md.contains("顾客实付总额(元)"));
         assert!(md.contains("00456"));
 
         let _ = fs::remove_dir_all(&dir);

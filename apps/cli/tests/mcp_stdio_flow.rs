@@ -443,13 +443,17 @@ async fn mcp_stdio_tools_end_to_end() {
             "params": {
                 "name": "sync_store_batch",
                 "arguments": {
-                    "datasets": ["store_detail", "store_status"]
+                    "datasets": ["store_detail", "store_status"],
+                    "reset": true
                 }
             }
         }),
     );
     let csv_batch = read_rpc_line(&mut lines).await;
-    assert_eq!(csv_batch["result"]["isError"], false, "csv_batch={csv_batch}");
+    assert_eq!(
+        csv_batch["result"]["isError"], false,
+        "csv_batch={csv_batch}"
+    );
     let csv_batch_json: serde_json::Value =
         serde_json::from_str(csv_batch["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(csv_batch_json["output"], "csv");
@@ -494,5 +498,10 @@ async fn mcp_stdio_tools_end_to_end() {
     let dr_json: serde_json::Value =
         serde_json::from_str(dr_resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(dr_json["ok"], true);
-    assert!(dr_json["markdown"].as_str().unwrap().contains("门店列表与营业状态巡检"));
+    assert!(
+        dr_json["markdown"]
+            .as_str()
+            .unwrap()
+            .contains("门店列表与营业状态巡检")
+    );
 }

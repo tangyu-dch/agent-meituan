@@ -20,9 +20,8 @@ use serde::Serialize;
 pub use dynamic::{
     ColumnType, DynamicBatch, DynamicColumnDef, DynamicSchemaDef, builtin_resources_dir,
     builtin_schema_for, builtin_schemas, csv_escape, dedupe_by_record_key, extract_dot_path,
-    extract_items_with_path,
-    load_builtin_manifest_from_dir, load_builtin_manifest_json, load_builtin_manifest_value,
-    load_builtin_schemas, parse_dynamic_records,
+    extract_items_with_path, load_builtin_manifest_from_dir, load_builtin_manifest_json,
+    load_builtin_manifest_value, load_builtin_schemas, parse_dynamic_records,
 };
 pub use models::{
     DatasetBatch, DatasetKind, InputFormat, TableMapping, parse_csv_to_json_array,

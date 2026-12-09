@@ -2,7 +2,7 @@
 name: meituan-ops
 description: >-
   agent-meituan 全流程闭环操作技能（供豆包 / AI Agent 使用）：涵盖项目能力全景、双平台（经营宝 + 外卖）
-  21 类数据采集、登录态巡检与跨端迁移、自动 mtgsig 加签、多库幂等落库、只读 SQL 多维数据分析、
+  23 类数据集、经营门店与套餐关联区分、商品分析、登录态巡检与跨端迁移、自动 mtgsig 加签、多库幂等落库、只读 SQL 多维数据分析、
   统计报表生成、告警巡检与异常自愈闭环。
 ---
 
@@ -24,8 +24,8 @@ description: >-
    - 支持导出/导入与 HTTP 安全推送（`auth export/import`、`auth upload/receive`），可将 Windows 采集的登录态无缝迁移到无头 Linux 服务器（`--no-default-features` 裁剪编译）。
 2. **原生防风控 `mtgsig` 自动签名**
    - 加签由商业授权模块提供（官方发布包已内置），自动按接口要求把签名放入 `header` 或 `query`；未安装该模块时会**直接报错拦截**，不会以未签名方式发送（可用 `--signer-url` 指向外部签名服务）。
-3. **21 类内置数据采集与统一结构化解析**
-   - 经营宝 16 类 + 美团外卖 5 类，每类均内置请求模板、翻页/异步导出轮询逻辑、外卖 `GB18030` CSV 自动转码、JSON Schema 字段映射、**表与字段中文注释**及多方言建表 DDL（可通过 `schema list` / `schema help` 随时自查）。
+3. **23 类内置数据集与统一结构化解析**
+   - 经营宝 18 类 + 美团外卖 5 类（含评价回复写操作、已下线的 `operation_report`，不是 23 个可用采集接口），内置请求模板、翻页/异步导出轮询逻辑、外卖 `GB18030` CSV 自动转码、JSON Schema 字段映射、**表与字段中文注释**及多方言建表 DDL（可通过 `schema list` / `schema help` 随时自查）。
 4. **CSV 默认落盘 + 文件直查分析（无需数据库） & 5 大数据库可选幂等入库**
    - **默认存储方式为 CSV 文件**（`./downloads/<table_name>_<today>.csv`），开箱即用零配置。
    - 新增 **`analyze`（别名 `data` / `csv` / `report`）CLI**：直接针对本地 CSV/JSON 文件进行扫描（`files`）、数值/分组统计汇总（`summary`）、多表 `JOIN`/过滤/排序（`query`，支持只读 SQL 与免 SQL 快捷参数，支持 `--all-dates` 自动合并多天历史文件）以及一键多板块报表生成（`report`），并可直接通过 `--format csv|markdown|json --out <FILE>` 导出成果文件。
@@ -34,7 +34,7 @@ description: >-
    - **stdio MCP Server**（`agent-meituan mcp`）：给 Antigravity、Claude Desktop、Cursor 等直接调用。
    - **REST API + HTTP `/mcp` Server**（`agent-meituan serve` + `docs/openapi.yaml`）：给 Coze / 豆包插件、Web 前端或自定义调度器接入。
    - **结构化 CLI**（`agent-meituan --json ...`）：给豆包桌面端或任意脚本/命令行 Agent 调用。
-   - **桌面客户端**（Tauri Desktop）：本地可视化运维与启动入口。
+   - **桌面登录入口**（Tauri Desktop）：只负责选择平台和账号、打开登录网页；采集分析由 CLI / Skill 后台执行。
 6. **定时巡检与多渠道告警通知**
    - 全局 `--notify-webhook` 或 `manifest.json` 的 `notifications` 配置支持 **企业微信、钉钉（支持 HMAC 签名）、飞书、通用 Webhook**，可在任务失败、会话失效或临近过期时自动推送告警（配合 `--notify-on` 与 `--notify-at`）。
 
@@ -53,10 +53,46 @@ description: >-
 3. **命令行 CLI 模式（最灵活，推荐豆包直接调度）**：
    - 尽量携带 `--json` 获取结构化结果；
    - 默认按文件采集与分析：`sync` 输出到 `./downloads/*.csv`，接着用 `agent-meituan analyze files|summary|query|report` 对本地 CSV 做灵活筛选、跨表 `JOIN`、汇总与出报表（可 `--out` 保存新文件）。
+   - **多账号或预生成导出使用 `jobs` 后台队列**，按下一节操作；不要逐账号阻塞等待导出完成。
+
+### 高效采集与多账号流水线
+
+适用于多个账号、收益 Excel / 外卖导出等需要预生成文件的任务。先用 `jobs --help` 确认已安装版本支持；后台服务与调用端应使用同一版本 CLI。
+
+1. 明确每个账号的业务日期、品牌和门店范围；用 `schema help` 确认变量，只选择本次需要的数据集。常规分页保持全量；提高效率不能使用 `first_page` 或截断页数。
+2. 启动或复用独立常驻服务 `agent-meituan serve --listen 127.0.0.1:8787 --token <TOKEN> --h5guard-js --download-dir ./downloads`。由宿主提供后台进程管理，避免阻塞当前对话；Windows 启动辅助进程使用隐藏窗口。登录小窗口不负责启动或停止该服务。用受控环境变量 `AGENT_MEITUAN_API_TOKEN` 向 `jobs` 提供相同 Token，不将真实 Token 写入计划、报告或回复。
+3. 写入 JSON 计划，然后 `agent-meituan jobs submit --plan ./plan.json`。提交立即返回 `job.id`；同一账号已有运行任务时查询原任务，不重复提交。
+4. 常规数据按账号顺序采集；每个账号的导出任务会提前提交，在等待预生成期间继续采集其他数据集和下一个账号。账号全部目标完成后立即生成其独立概览，并与后续账号采集并行；不要等所有账号结束后才分析第一家。后台限制实际网络并发为 4，轮询等待不占网络并发；尊重上游限流，不能靠并发绕过。
+5. 每隔约 10–30 秒执行 `agent-meituan jobs status <ID>`（轮询周期可配置），读取各账号和目标的 `status`、`polls`、`next_poll_at`、`report_file` 与采集 `result`。等待期间可执行其他独立工作；不要在一个 shell 中不断长时间 sleep，也不要高频查询。已有账号 `completed` 时立即读取其报告/文件并开始品牌、经营名单筛选与数据分析。
+6. 队列输出隔离在 `<download-dir>/.jobs/<ID>/accounts/<PROFILE>/target-<N>/`，从状态返回的具体文件路径读取，禁止扫描共享 downloads 根目录混入其他账号/批次。自动 `report.json` / `report.md` 是文件概览，**尚未执行品牌和经营门店规则，不能直接当最终经营日报**；仍需遵循下文统计口径。只有 XLSX 时返回下载结果和提示，由具备表格读取能力的宿主继续分析；不能声称已自动解析 Excel。
+7. `waiting_export` 表示已提交、等待生成，不表示无数据。超时/重启后，先 `jobs status` 再 `jobs resume <ID>`，使用保存的 taskId / 文件匹配条件继续查询；已成功目标跳过。`jobs cancel <ID>` 只停止本地执行，上游已提交生成可能继续。服务关闭后任务不会自行运行，重启服务并显式恢复；重启前后的请求业务日期已冻结。
+8. 提交响应丢失会标记为结果未知，恢复会阻止再次预生成；先在上游下载管理核实，不能自动重试非幂等提交。缺 taskId / 限流也不会拿任意历史报表充当当前日期。失败、待生成、二进制未解析应明确列出；不把部分数据包装成完整结果。
+
+示例计划（账号、日期和数据集按实际替换；`date` 只控制报告筛选，不替代请求中的 `vars`）：
+
+```json
+{
+  "profiles": ["账号A", "账号B"],
+  "sync": {
+    "channel": "kaidianbao",
+    "datasets": ["store", "voucher", "profit", "income"],
+    "vars": {
+      "begin_time": "{{yesterday_start_ts}}",
+      "end_time": "{{yesterday_end_ts}}",
+      "report_date": "{{yesterday}}"
+    }
+  },
+  "analyze": true,
+  "poll_interval_ms": 10000,
+  "export_timeout_secs": 1800
+}
+```
+
+`jobs list` 可发现已有任务。REST 等价接口是 `POST/GET /api/v1/jobs`、`GET /api/v1/jobs/<ID>`、`POST /api/v1/jobs/<ID>/cancel|resume`；同样携带服务 Bearer Token。当前 stdio MCP 的 `sync_dataset` 仍为等待完成模式，后台队列需通过 CLI 或 REST 使用，不猜造 MCP 工具名。
 
 ---
 
-## 三、21 类内置抓取数据集全清单与原始 JSON 配置（不猜名字、按需选取）
+## 三、23 类内置数据集全清单与原始 JSON 配置（不猜名字、按需选取）
 
 > **抓取原理与原始配置读取**：所有数据集的完整抓取配置（包括目标 URL、HTTP 方法、请求头/请求体模板、`mtgsig` 签名位置、分页/异步导出轮询规则、变量字典 `vars.json` 及字段解析路径）已全部随包保存在 **`resources/schemas/*.json`**（与本 `SKILL.md` 同级目录下，如 `resources/schemas/store.json`、`resources/schemas/waimai_store.json`、`resources/schemas/vars.json`）。  
 > AI 可直接读取这些 `.json` 文件理解具体如何抓取，也可通过 CLI/MCP 实时查询：
@@ -65,7 +101,7 @@ description: >-
 >
 > **签名规则（重要）**：所有请求**默认自动携带 `mtgsig`**——即使下表标"无"，CLI 也会签名（服务端忽略多余签名，实测不影响）。下表的 `mtgsig` 列仅说明该接口的真实签名位置（header / query）。只有显式 `--signer-url` 或 schema 里钉死签名值时才不自动签；签名缺失不会再"裸发"，会直接报错。
 
-### A. 美团经营宝（`channel: kaidianbao`，16 类）
+### A. 美团经营宝（`channel: kaidianbao`，18 类）
 
 | `dataset` | 数据表 | 模式 | `mtgsig` | 必填变量 | 数据用途 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -83,7 +119,7 @@ description: >-
 | `project_stores` | `project_stores` | api/POST | query | `product_id` | 指定商品/团购项目关联适用门店及地址 |
 | `voucher` | `voucher_sales` | api/POST | query | 无 | 团购券售卖与核销订单明细（售卖/结算/退款金额） |
 | `profit` | `profit_details` | api/POST | query | 无 | 财务利润汇总 V2（订单、消费、实付、应得、成本、服务费、退款） |
-| `income` | `income_details` | export/POST | query | 无（**注意 60 分钟限流**） | 收益明细异步导出（**`download_only: true`**，保存 `.xlsx` 原文件）。同一账号 60 分钟内只允许提交一次，命中 `code=605` 时 CLI 会**自动复用下载记录里最近一次已完成文件**（会打印 note），无需人工处理；轮询超时≠没数据 |
+| `income` | `income_details` | export/POST | query | 无（**注意 60 分钟限流**） | 收益明细异步导出（**`download_only: true`**，保存 `.xlsx` 原文件）。已有任务使用 `jobs resume` 继续查询；限流或缺 taskId 时明确报错，不自动复用日期未经核实的历史文件；轮询超时≠没数据 |
 | `operation_report` | `operation_reports` | export/POST | query | 无（**已下线**） | **已标记 deprecated，直接调用会报错**：需按账号传 `indicators` 指标编码且文件名强匹配。请改用 `profit` + `voucher` + `ros` 组合出报表 |
 | `feedback_reply` | `feedback_replies` | api/POST（**写**） | query | `feedback_id`、`content` | 商家回复美团评价。**默认 dry-run**，必须加 `--confirm` 才真正提交 |
 | `product` | `products` | api/POST | query | `session_id`、`web_version`、`user_json` | 商品项目列表（`queryProductListNew`）。三个上下文值需从已登录浏览器商品页请求头/请求体里取，缺任一个都会提示需要 `--var` |
@@ -118,7 +154,7 @@ description: >-
 ### 第 3 步：分层联动采集（默认存为 CSV 文件）
 - 优先让数据落为 `./downloads/*.csv`（CLI 与 MCP 的默认模式；除非用户明确要求写数据库才加 `--output db`）：
   1. **多店状态与档案联动**：调用 `sync_store_batch`（先拉 `store`/`waimai_store` 自动过滤 `-1`，再遍历 `poi_id` 批量抓 `store_detail`、`store_status`、`feedback_summary` 等并落成 CSV）。**支持断点续传**：已完成的 `(门店,数据集)` 组合记在 `downloads/.batch_state/`，中断后重跑会自动跳过；要整批重来传 `reset=true`。
-  2. **团购商品与门店关联联动**：先 `sync project`，再通过 `analyze query --dataset project` 取 `product_id` 传给 `sync_dataset(dataset="project_stores", vars={"product_id": "..."})`。
+  2. **团购商品与门店关联联动**：先 `sync project`，再通过 `analyze query --dataset project` 取 `product_id` 传给 `sync_dataset(dataset="project_stores", vars={"product_id": "..."})`。`project_stores` 仅表示套餐适用关系，不能扩充经营日报的门店名单，也不能据此分摊销售或收益。
   3. **经营/评价/消息/财务/外卖**：按需同步 `ros`、`flow_core`、`special_groupon_flow`、`feedback`、`dianping_feedback`、`message`、`voucher`、`profit` 及外卖 `waimai_store`、`waimai_order`、`waimai_feedback`、`waimai_report_risk`。
   4. **二进制 Excel 下载类**：`income`、`operation_report`、`waimai_finance` 为 `download_only: true`，执行后会把 `.xlsx` 原文件保存到 `downloads` 目录，直接向用户返回文件路径。
 
@@ -140,7 +176,7 @@ description: >-
 5. **逐店循环要核对行数**。多店批量时，总行数应约等于各店行数之和；某家为 0 或明显偏少就单独重跑那一家，不要当成"这家没数据"。
 6. **已知 total 语义例外：`message`**。它的 `total` 统计的是折叠进卡片的明细条数（`collapseCnt`），远大于列表行数，属正常现象；该 schema 已移除 total 对账，用 `end` 标志判断结束。
 7. **落库/落 CSV 靠 `key_fields` 去重**。CLI 现在写 CSV 时已自动按主键去重并打印 `note: 去重 N 行`；如手工分析历史文件，仍需自行去重。
-8. **导出类先查历史，再建任务**。`income` / `waimai_*` 是异步导出：命中"60 分钟内仅允许下载一次"就等窗口或直接取最近一次已完成文件；轮询超时≠没数据，要回头查任务记录。`operation_report` 已下线，不要再用。
+8. **导出类复用已知任务，不反复预生成**。`income` / 外卖导出先用 `jobs list/status` 查已有任务，恢复时使用原 taskId；命中限流时保留失败状态，不自动取最近历史文件。手动复用历史报表前必须核实账号、类型和业务日期。轮询超时≠没数据，应恢复查询；`operation_report` 已下线，不要再用。
 
 **一键自检（改完 schema 或换账号后先跑这个）**
 
@@ -161,7 +197,7 @@ agent-meituan --json analyze files --dir ./downloads
 # 2) 关键数据集行数与上游 total 是否一致（看 stderr 有无 warn）
 agent-meituan sync feedback --var poi_id=<真实POI> --output csv
 # 3) 分析前先去重 + 校验时间范围是否覆盖目标区间
-agent-meituan --json analyze query --dataset feedback --file ./downloads/xxx.csv --sql "select count(*) from t"
+agent-meituan --json analyze query --input t=./downloads/xxx.csv --sql "SELECT COUNT(*) FROM t"
 ```
 
 ### 评价回复（唯一的写操作，必须走以下 5 步）
@@ -184,20 +220,73 @@ agent-meituan --json analyze query --dataset feedback --file ./downloads/xxx.csv
 
 已知错误：`code=1003 该账号无此操作权限` 表示当前登录账号没有回复权限（需商家主账号或点评商家版授权），不是签名问题，换账号或去后台开权限。
 
-### 核心业务口径与固定计算规则（必须严格遵守）
+### 报表口径与经营门店范围（出日报、商品报表或对账前先读）
 
-无论采用 `analyze query`、`db_query` 还是手工汇总，统计分析与出报表时必须严格遵循以下两条固定口径：
+**先确定账号、业务日期和时区、指标定义、经营门店范围，再计算数字。** 用户提供正确的参考报表时，优先复用其日期、门店名单和指标口径；不能拿账号下所有门店的售卖额直接比较参考报表的核销收益。
+
+**当前品牌的默认归属规则：门店完整名称必须包含当前品牌名称，否则不计入该品牌统计。**
+
+- 当前品牌取用户明确指定的品牌，不能把账号 Profile 名当作品牌名。尚未确定品牌时先确认统计对象，不猜品牌。
+- 检查官方门店完整名称，不检查商品/套餐名称。例如品牌为“品牌B”，`品牌B动物奶油生日蛋糕（社旗锦汇城店）` 可进入候选名单；`其他品牌（某店）` 即使关联品牌B套餐、在同一账号内或有交易，也默认排除。
+- 参考 Excel 可能只写“社旗锦汇城店”等分店简称。先按门店 ID 或已核实的唯一映射找到完整名称，再应用品牌规则，不能仅因简称不含品牌就误排除；名称缺失或映射不确定时列为待确认，默认不纳入。
+- 默认先筛选“完整名称含品牌”的门店，再与用户的经营门店名单或参考报表门店范围取交集。名称含品牌只满足品牌归属条件，不意味着必定是经营门店，也不取消套餐关联门店和名单外交易的单独核验。
+- 用户明确授权品牌别名或特殊门店归属时，按指定别名/门店 ID 例外处理，并在口径中列出覆盖原因；不能自行用近似名称、拼音或套餐名扩大范围。
+- 名称不含品牌、名称未知及名单外的门店和交易分别保留范围外/待确认清单，写明排除原因，数量与金额不计入当前品牌总计；不删除原始数据，不把名称筛选认定为门店的法律或结算归属。
+
+例如先用官方完整门店 CSV 查询品牌候选门店（`品牌B` 为示例，实际替换为当前品牌；包含匹配不使用会将 `%` / `_` 当通配符的模糊条件）：
+
+```powershell
+agent-meituan analyze query --input stores=./downloads/account_stores_2026-12-09.csv --sql "SELECT account_profile, poi_id, store_name, city_name FROM stores WHERE account_profile = 'PROFILE' AND poi_id != '-1' AND instr(COALESCE(store_name, ''), '品牌B') > 0" --format csv --out ./brand_candidate_stores.csv
+```
+
+交易按账号 + 实际门店 ID 关联该候选名单，再应用经营名单；不能只在订单或套餐名称中搜索品牌。SQL 中的品牌名若含单引号，按 SQL 字面量规则转义。
+
+| 要回答的问题 | 数据来源与指标 | 不能替代为 |
+| :--- | :--- | :--- |
+| 某日发生的购买/售卖 | `voucher_sales.buy_time`；售卖额、退款额、净售卖额分别列示 | 当日核销收益、商家实收 |
+| 某日核销/消费的收益 | 官方收益列表，或核实时间与流水符号后的 `income_details`；数量与商家应得 | 当天购买的券数、独立订单数 |
+| 财务汇总 | `profit_details.consume_count`、`due_amount`；`real_payed` 对应财务售价 | 将财务售价称为顾客实付、将商家应得称为利润 |
+| 门店有哪些适用套餐 | `projects` + `project_stores` | 门店实际销量、实际核销、经营门店身份 |
+| 门店实际交易涉及哪些商品 | `voucher_sales.product_id/project_name` 或 `income_details.project_external_id/project_name` | 套餐适用清单、由店名猜测的商品 |
+
+- **经营门店和套餐关联门店分别管理**。`stores` 是账号可见门店，`project_stores` 是套餐适用门店，二者都不是自动纳入经营日报的依据。某门店可能只是为关联套餐而出现；也可能同时经营并有关联套餐，不能只凭存在关联关系就排除。
+- **按账号 + 门店 ID 固定名单**。有用户维护的经营名单或参考报表就使用该名单；只有名称时，先映射真实门店 ID，重名、长短 ID 对不上或品牌名不同的记录列为待确认，不做模糊归并。不要把一次对账的额外门店永久写成黑名单。
+- **名单外的真实交易保留核验**。分别输出名单内汇总、名单外交易和归属未知记录，列出门店 ID/名称、商品名称、数量、金额及排除原因。不能因为门店仅关联套餐就抹掉已发生的交易，也不能默认它属于经营主体。
+- 可维护用户自己的 `store_scope.csv`，列为 `account_profile,poi_id,store_name,scope_type,include_report,reason`。`scope_type` 使用 `operating`（经营）、`package_linked`（套餐关联）或 `unconfirmed`（待确认）；`include_report=1/0` 单独决定是否纳入当前报告。名单需账号和门店 ID 唯一，避免 JOIN 倍增；尚未明确的范围在结果中说明。
+- 购买、核销、收益、退款、采集是不同时间。单日日报显式指定北京时间日界的 `begin_time/end_time`，并给 `profit` 传 `--var report_date=YYYY-MM-DD`。多天按日切片后再汇总；`report_date` 未传时可能是采集日，CSV 文件名和 `synced_at` 也不能充当业务日期。
+- 固定查询输入（优先 `--input alias=具体文件` 或独立采集目录），避免自动选到其他账号的最新文件。`--all-dates` 不会自动消除重叠快照；相同券跨日重新采集时先按账号与券 ID 选择目标快照，再统计。
+- 退款状态会随时间变化，保留采集时刻；原始快照缺失时不能把最新状态当作历史导出时的状态。只有退款总额差异时，不推断具体退款订单。
+- 对账依次核对指标、日期、门店集合、商品/券/订单粒度、金额单位与退款符号，再比较金额。Excel 同一门店可能因蛋糕规格展开多行：门店级数量/金额按日期和门店去重，商品规格级数量/金额另算；不能直接累加重复的门店总额。
+- `analyze report` 是所提供文件的概览，CLI 本身默认不执行品牌名称筛选或套用经营门店名单；本 Skill 必须先完成上述筛选再调用汇总。其 `--date` 不筛选 `voucher_summary`；需要准确日报时，先用只读 SQL 按业务时间和名单筛选，再出表。未取得收益流水时，可以交付售卖分析，但必须标明尚未取得核销收益，不能用 `voucher` 净售卖额补齐。
+- 异步导出超时不算成功；如复用历史已完成文件，要核验账号、文件类型、业务日期区间与任务创建时间，不能只取“最近的文件”。
+
+### 交易粒度、退订和评价计算
 
 1. **评价好差评判定口径（固定规则）**：
    - **`score > 3.5` 判定为好评**；**`score <= 3.5` 判定为中差评**。
    - 统计评价明细表（`feedbacks`、`dianping_feedbacks`、`waimai_feedback_reports`）的好评数、中差评数与好评率时，统一使用 `CASE WHEN score > 3.5 THEN 1 ELSE 0 END`。
-2. **经营宝订单退订“两条数据”归并/冲正口径（固定规则，严禁重复计入有效单与营收）**：
-   - 经营宝订单或收益流水数据（如 `income_details`、订单流水导出或含退订流水的明细表）中，只要发生**退订**，同一笔订单实际上会存在**两条数据**：**“订单”一条 + “退订”一条**。
-   - 计算汇总指标时**严禁直接 `COUNT(*)` 当成订单数、也严禁直接把所有行的毛金额简单累加**：
-     - **先按订单号归并去重（`GROUP BY order_no`）**：识别某单是否含有退订/退款记录（如 `transaction_type LIKE '%退%'`、`merchant_refund > 0` 或存在负向冲正行）。
-     - **有效成交单数**：仅统计未发生退订（或订单与退订正负冲正后净额仍为正）的唯一 `order_no`；发生退订的订单**只算 1 笔退订单，绝不计入 2 笔，也不计入有效成交**，并在报表中单独列示“退订笔数”与“退订金额”。
-     - **净营收 / 商家净应得**：对正单与退订冲正两条流水求和抵消，或用正向金额减去退订金额。
-     - **团购券明细（`voucher_sales`）**：`status = 4` 或 `refund_money > 0` 为已退款/退订，汇总有效单与净售卖额时必须扣减/区分（净售卖额 = `SUM(sale_price - refund_money)`，有效单排除 `status = 4`）。
+2. **订单、券、收益流水与退订分别计数**：
+   - 一单可能多券，收益流水也可能有消费、退款或冲正多行。请求“独立订单数”才按账号和真实 `order_no` 去重；“核销数量”按参考收益报表的数量定义核验，不能直接拿 `COUNT(DISTINCT order_no)` 替代。
+   - 退款可能以状态更新、单独流水或带符号金额出现，不能假定所有接口固定返回两条。先检查流水类型和正负号：已经带负号的退款计入净额后不得再减一次 `merchant_refund`；正数退款字段要确认是否已含在 `merchant_income` 中。部分退款和全额退订单独列示。
+   - `voucher_sales` 的 `SUM(sale_price - refund_money)` 只能命名为“净售卖额”。`status != 4 AND refund_money = 0` 表示“无退款售卖记录”，不是独立订单或所有有效成交（部分退款后可能仍有净额）。
+   - 缺订单号、核销门店、核销时间或商品名称的交易保留“未知/待核验”，不能以当前套餐适用门店或当前商品目录补成历史交易事实。
+
+### 门店商品明细与可执行查询
+
+`voucher` 现保留 `order_no`、`product_id`、`project_name`、`verify_poi_id`、`verify_poi_name`、`verify_time`。商品 ID 优先取完整 `longDealId`，短 `dealId` 可能为负数，不能直接拿它与套餐目录关联。旧 CSV 不含新列时，重新采集或从保留的原始响应本地重解析，不猜名称。
+
+默认 CSV 工作流可直接使用新增字段；已有 SQL 数据库的旧 `voucher_sales` 表不会自动加列，写入前先核验表结构并安排显式迁移，或使用新表名导入。不要删除旧库来处理缺列问题。
+
+以下使用内存 SQLite `analyze query`。先将名单显式注册为 `scope`，交易 CSV 注册为 `voucher_sales`；将 `PROFILE` 替换为目标账号，并检查 `buy_time` 的单位。本例是北京时间 2026-12-08 的 Unix 秒购买窗口，仅用于售卖分析：
+
+```powershell
+agent-meituan analyze query --input scope=./store_scope.csv --input voucher_sales=./downloads/account_voucher_sales_2026-12-09.csv --sql "SELECT v.verify_poi_id, MAX(v.verify_poi_name) AS store_name, v.product_id, MAX(v.project_name) AS project_name, COUNT(*) AS sale_records, ROUND(SUM(v.sale_price - v.refund_money), 2) AS net_sale FROM voucher_sales v WHERE v.account_profile = 'PROFILE' AND CAST(v.buy_time AS INTEGER) >= 1796659200 AND CAST(v.buy_time AS INTEGER) < 1796745600 AND EXISTS (SELECT 1 FROM scope s WHERE s.account_profile = v.account_profile AND s.poi_id = v.verify_poi_id AND s.include_report = 1) GROUP BY v.verify_poi_id, v.product_id" --format csv --out ./store_product_sales.csv
+```
+
+- 将 `EXISTS` 换成 `NOT EXISTS` 可列名单外/未知归属交易，不能将这些行直接删除。`verify_poi_id` 是核销归属，未核销的购买可能无门店，不等于没有销量。
+- 需要“适用套餐”时，按账号和 `product_id` 连接 `project_stores` 与 `projects`，按门店/套餐去重，输出“适用套餐名称”，不计算销量或收益。`project_stores` 不能直接 JOIN 交易后累加金额，否则一券会被所有适用门店重复计算。
+- 需要“门店×商品×核销收益”时，使用核实后的收益明细，按实际收益/核销日期及经营名单过滤，再按账号、`store_external_id`、`project_external_id` 分组，输出 `store_name`、`project_name`、核销数量、`merchant_income`；不要用购买窗口或 `settle_price` 冒充核销收益。`income` 默认下载 XLSX，需读取正确工作表或转换字段后分析，不能假定已自动入库。
+- 商品目录代表当前配置，交易自带名称代表当时记录。缺名称时可按完整项目 ID 辅助匹配并注明“目录补充”；不能只按商品名模糊匹配，更不能把所有适用套餐当成该门店已经售出的商品。
 
 ### 第 5 步：基于文件的灵活分析、汇总与 SQL（`analyze` / `data_*`）
 所有文件分析既支持 **MCP (`data_summary` / `data_query` / `data_report`)**，也支持 **CLI (`agent-meituan analyze ...`)**：
@@ -300,22 +389,24 @@ ORDER BY add_time DESC
 LIMIT 50
 ```
 
-4. **经营宝财务营收、净到手率与退订处理统计（抵消退订两条流水）**
+4. **经营宝收益、售卖和退款分别汇总**
 ```sql
--- 若统计包含订单+退订两条流水的订单/收益明细表（按 order_no 先合并抵消退订）：
+-- 仅适用于 merchant_income/customer_paid 已带冲正符号的收益流水；
+-- 先限定账号、业务日期和经营名单。退款金额是单列披露，不再从已冲正净额重复扣减。
 WITH order_rollup AS (
   SELECT
-    order_no,
+    account_profile, order_no,
     MAX(CASE WHEN transaction_type LIKE '%退%' OR merchant_refund > 0 OR merchant_income < 0 THEN 1 ELSE 0 END) AS has_refund,
     SUM(customer_paid) AS net_customer_paid,
     SUM(merchant_income) AS net_merchant_income,
     SUM(merchant_refund) AS refund_amt
   FROM income_details
-  GROUP BY order_no
+  GROUP BY account_profile, order_no
 )
 SELECT
   COUNT(*) AS distinct_orders,
-  SUM(CASE WHEN has_refund = 0 AND net_merchant_income > 0 THEN 1 ELSE 0 END) AS valid_orders,
+  SUM(CASE WHEN has_refund = 0 AND net_merchant_income > 0 THEN 1 ELSE 0 END) AS no_refund_orders,
+  SUM(CASE WHEN has_refund = 1 AND net_merchant_income > 0 THEN 1 ELSE 0 END) AS refund_with_balance_orders,
   SUM(CASE WHEN has_refund = 1 THEN 1 ELSE 0 END) AS refunded_orders,
   ROUND(SUM(net_customer_paid), 2) AS net_customer_paid,
   ROUND(SUM(net_merchant_income), 2) AS net_merchant_income,
@@ -323,10 +414,10 @@ SELECT
 FROM order_rollup
 ```
 ```sql
--- voucher_sales（扣除 status=4 / refund_money 退订退款计算净营收）：
+-- voucher_sales：仅售卖口径；先按购买日期和名单筛选，结果不代表核销收益或独立订单：
 SELECT
   COUNT(*) AS total_vouchers,
-  SUM(CASE WHEN status != 4 AND refund_money = 0 THEN 1 ELSE 0 END) AS valid_vouchers,
+  SUM(CASE WHEN status != 4 AND refund_money = 0 THEN 1 ELSE 0 END) AS no_refund_vouchers,
   SUM(CASE WHEN status = 4 OR refund_money > 0 THEN 1 ELSE 0 END) AS refunded_vouchers,
   ROUND(SUM(sale_price), 2) AS gross_sale,
   ROUND(SUM(refund_money), 2) AS total_refund_money,
@@ -394,8 +485,8 @@ LIMIT 50
 
 最终给用户输出统计报表时固定包含以下 5 节（全部数字以查询实得结果为准，禁止编造）：
 1. **报表摘要与口径说明**：账号 Profile、渠道（经营宝/外卖）、统计日期范围与最新 `synced_at`。
-2. **核心 KPI 总览表**：门店总数/营业率、有效订单、实付额、应得/净到手率、退款率、ROS 均分、均分/中差评率。
-3. **分维度统计明细表**：按门店 / 日期 / 城市的对齐 Markdown 表格（金额保留两位小数，比率标明 `%`）。
+2. **核心 KPI 总览表**：仅列已有且口径明确的指标；售卖记录/独立订单/核销数量、售卖额/财务售价/顾客实付/商家应得分别命名，缺失项标明未取得，不互相替代。
+3. **分维度统计明细表**：按门店 / 日期 / 城市 / 商品或套餐的对齐表格（金额保留两位小数，比率标明 `%`），另列范围外与归属未知交易；注明商品名来自交易还是适用套餐目录。
 4. **标杆与预警红黑榜**：列出 Top 标杆与高风险门店，结合差评正文/消息盒子/分项得分给出直接原因。
 5. **可执行整改建议 & 报表导出命令**：给出 2~4 条可落地的门店优化动作；若用户需要把统计结果保存成新的 CSV 或 Markdown 报表发给运营团队，直接运行：
    ```powershell
@@ -427,7 +518,7 @@ agent-meituan --notify-webhook "$WEBHOOK_URL" --notify-on failure sync --dataset
 | 报错缺少 `shop_id` / `poi_id` / `product_id` | 未传单店或单品必填变量 | 先同步 `store` / `project` 获取真实 ID，或改用 `sync_store_batch` 自动遍历 |
 | `feedback_summary`、`income` 等返回 HTTP 403（openresty） | 该接口强制校验 `mtgsig`，当前构建无加签能力 | 使用官方发布包（内置加签），或传 `--signer-url` |
 | `ros` 返回 0 行或 `code=1001 参数错误` | ROS 接口只接受**单日**窗口，且当天分数尚未生成，跨天/当日都会空 | 默认已改为查**昨天**；其他日期用 `--var start_time_ms=<ms> --var end_time_ms=<ms>`（必须同一天） |
-| `income` / `operation_report` 导出轮询超时 | 导出任务限流（60 分钟一次）或必填 `indicators` 未传 | 隔一段时间重试；`operation_report` 传 `--var 'indicators=[...]'`；财务/营业额可先用 `profit`、`voucher` 替代 |
+| `income` 导出轮询超时 | 异步任务未完成或限流，不能视为成功 | 查同账号任务记录，核验已完成文件的类型和业务日期；`profit` 可提供财务汇总，`voucher` 只能提供售卖分析，不能替代核销收益；已下线的 `operation_report` 不重试 |
 | 外卖接口返回空或提示未授权 | 当前激活账号是经营宝而不是外卖 | 用 `auth_list` 找外卖账号 `profile`，或在提示后请用户 `login --platform waimai` |
 | 查询 `income` / `operation_report` 表无数据 | 这类接口是 `download_only: true`（`.xlsx` 原文件） | 查同步返回的 `saved_file` 路径直接交付 `.xlsx` 文件，不用 `db_query` 硬查 |
 | `analyze query` / `db_query` 提示语法或只读受限 | `sql` 内包含 `;` 多句或写操作关键字 | 拆成单条 `SELECT`/`WITH` 查询，去掉多余分号与写操作关键字 |

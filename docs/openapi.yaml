@@ -140,6 +140,35 @@ components:
         retries:
           type: integer
           format: uint32
+    JobRequest:
+      type: object
+      required: [profiles, sync]
+      properties:
+        profiles:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+        sync:
+          $ref: '#/components/schemas/SyncRequest'
+        analyze:
+          type: boolean
+          default: true
+        date:
+          type: string
+          description: Report filter only; configure request business dates in sync.vars.
+        poll_interval_ms:
+          type: integer
+          minimum: 1000
+          maximum: 300000
+          default: 10000
+        export_timeout_secs:
+          type: integer
+          minimum: 1
+          maximum: 86400
+          default: 1800
     DbSchemaRequest:
       type: object
       properties:
@@ -179,6 +208,66 @@ components:
         summary:
           type: string
 paths:
+  /api/v1/jobs:
+    post:
+      operationId: submitBackgroundJob
+      summary: Submit multi-account collection and per-account analysis; return immediately
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobRequest'
+      responses:
+        '202':
+          description: Accepted; response contains job.id and per-account state
+        '400':
+          description: Invalid plan or account already has an active job
+    get:
+      operationId: listBackgroundJobs
+      summary: List persisted background jobs
+      responses:
+        '200':
+          description: Job snapshots; stopped service jobs appear interrupted
+  /api/v1/jobs/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getBackgroundJob
+      summary: Read account/target progress, next poll time and result/report file paths
+      responses:
+        '200':
+          description: Job snapshot
+  /api/v1/jobs/{id}/cancel:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: cancelBackgroundJob
+      summary: Stop local work; submitted upstream generation may continue
+      responses:
+        '202':
+          description: Cancellation requested
+  /api/v1/jobs/{id}/resume:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: resumeBackgroundJob
+      summary: Resume unfinished targets using saved export identifiers, without resubmission
+      responses:
+        '202':
+          description: Resume accepted
   /mcp:
     post:
       summary: MCP JSON-RPC 2.0 over Streamable HTTP
@@ -432,7 +521,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Unauthorized or upstream session expired (`session_expired: true`)
+          description: "Unauthorized or upstream session expired (`session_expired: true`)"
           content:
             application/json:
               schema:

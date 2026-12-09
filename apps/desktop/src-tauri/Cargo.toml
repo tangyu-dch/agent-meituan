@@ -9,14 +9,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-getrandom = "0.3"
 meituan-session = { path = "../../../crates/meituan-session" }
-reqwest.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", default-features = false, features = ["wry"] }
-tokio.workspace = true
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 tauri-build = { version = "2.5", features = [] }

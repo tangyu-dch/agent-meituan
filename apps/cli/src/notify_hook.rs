@@ -185,6 +185,7 @@ pub fn command_label(cmd: &Commands) -> &'static str {
         Commands::Auth(_) => "auth",
         Commands::Request(_) => "request",
         Commands::Sync(_) => "sync",
+        Commands::Jobs(_) => "jobs",
         Commands::Db(_) => "db",
         Commands::Analyze(_) => "analyze",
         Commands::Schema(_) => "schema",

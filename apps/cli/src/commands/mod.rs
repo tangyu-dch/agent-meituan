@@ -2,6 +2,8 @@ pub mod analyze;
 pub mod auth;
 pub mod browser;
 pub mod db;
+pub mod export_task;
+pub mod jobs;
 pub mod login;
 pub mod mcp;
 pub mod request;

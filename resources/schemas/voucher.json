@@ -16,12 +16,47 @@
         "default": "row-{{row_index}}"
       },
       {
+        "name": "order_no",
+        "type": "string",
+        "nullable": true,
+        "description": "购买订单号；一单可能有多张券，不能用券行数替代独立订单数",
+        "sources": ["order_no", "orderId", "orderNo"]
+      },
+      {
+        "name": "product_id",
+        "type": "string",
+        "nullable": true,
+        "description": "团购套餐完整项目 ID，优先 longDealId，避免短 dealId 溢出导致关联失败",
+        "sources": ["product_id", "longDealId", "productId", "dealId"]
+      },
+      {
+        "name": "project_name",
+        "type": "string",
+        "nullable": true,
+        "description": "交易时的商品/团购套餐名称；不是门店全部适用套餐清单",
+        "sources": ["project_name", "dealName", "projectName", "productName"]
+      },
+      {
         "name": "verify_poi_id",
         "type": "string",
         "nullable": false,
         "description": "核销门店 POI ID",
         "sources": ["verify_poi_id", "verifyPoiId", "poiId", "poi_id"],
         "default": ""
+      },
+      {
+        "name": "verify_poi_name",
+        "type": "string",
+        "nullable": true,
+        "description": "实际核销门店名称；待核销等记录可能没有归属，不能用套餐适用门店填充",
+        "sources": ["verify_poi_name", "verifyPoi", "verifyPoiName"]
+      },
+      {
+        "name": "verify_time",
+        "type": "string",
+        "nullable": true,
+        "description": "实际核销时间，上游通常为 Unix 秒；0/空表示尚未核销或未知",
+        "sources": ["verify_time", "verifyTime", "consumeTime"]
       },
       {
         "name": "status",

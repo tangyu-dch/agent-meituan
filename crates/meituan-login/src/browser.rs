@@ -109,7 +109,7 @@ pub fn spawn_visible_browser(
         .arg(format!("--user-data-dir={}", profile_dir.display()))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
-        .arg(target_url)
+        .arg(format!("--app={target_url}"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
