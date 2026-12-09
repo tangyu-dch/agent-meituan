@@ -256,6 +256,8 @@ Set-Clipboard $b64   # 粘贴到 GitHub → Settings → Secrets and variables �
 
 不配这个 Secret 也能跑，只是产物需要配合 `--signer-url` 指向签名服务才能取数——这与本地构建的行为一致，缺模块会直接报错拦截。
 
+> 本仓库已注入该模块，`v0.1.0` 发布的四个平台包均由 CI 构建、都带本地加签，可直接交付。
+
 **本机出 Linux 包（不依赖 CI）**
 
 装了 Docker 的话，一条命令就能产出静态链接的 Linux 二进制（不依赖 glibc）：
