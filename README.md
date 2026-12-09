@@ -241,6 +241,8 @@ git tag v0.1.0 && git push origin v0.1.0
 # 只编译不发版：Actions → release → Run workflow
 ```
 
+> **Runner 标签别乱写**：`macos-13` / `macos-14` 已退役，写进 `runs-on` 后任务排队 1 秒就被判 `cancelled`（日志为空，很像权限问题，其实是标签不存在）。当前用 `macos-26`（Apple Silicon）与 `macos-15-intel`（Intel）。版本号由标签自动解析（`v0.2.0` → `0.2.0`），手动触发时读 `Cargo.toml`。
+
 **加签模块怎么进 CI（关键）**
 
 `crates/meituan-signer` 不进仓库（商业授权），所以 CI 默认编出的是"无加签"版本。要出可用包，把私有模块打成 base64 塞进仓库 Secrets，工作流会在编译前还原它：
