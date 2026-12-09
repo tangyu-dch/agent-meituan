@@ -221,6 +221,75 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 装完需重启豆包客户端（Skill 与新环境变量在进程启动时读取），首次使用仍需人工登录。若签名或会话异常，退出码 `2` 表示需回桌面端重登。
 
+### 多平台发布（macOS / Linux）
+
+Windows 是主要交付平台；macOS 与 Linux 走同一套源码，只是安装脚本和登录方式不同。
+
+| 平台 | 产物 | 安装方式 | 登录方式 |
+| :--- | :--- | :--- | :--- |
+| Windows 10/11 x64 | `agent-meituan-<版本>-windows-x64.zip` | 解压双击 `install.cmd` | 内嵌 WebView2 窗口 |
+| macOS Apple Silicon | `agent-meituan-<版本>-macos-arm64.tar.gz` | `chmod +x install.sh && ./install.sh` | 本机 Chrome / Edge（CDP） |
+| macOS Intel | `agent-meituan-<版本>-macos-x64.tar.gz` | 同上 | 同上 |
+| Linux x64 | `agent-meituan-<版本>-linux-x64-musl.tar.gz` | 同上 | 服务器无桌面时用 CDP，或从桌面端导出 `session.json` 后 `import` |
+
+**推荐：交给 GitHub Actions 出包**
+
+仓库已内置 `.github/workflows/release.yml`，矩阵覆盖上面四个平台。推一个 `v*` 标签就会自动编译、打包、算 SHA256 并挂到 Release：
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+# 只编译不发版：Actions → release → Run workflow
+```
+
+**加签模块怎么进 CI（关键）**
+
+`crates/meituan-signer` 不进仓库（商业授权），所以 CI 默认编出的是"无加签"版本。要出可用包，把私有模块打成 base64 塞进仓库 Secrets，工作流会在编译前还原它：
+
+```powershell
+# 在本机仓库根目录执行（PowerShell）
+Compress-Archive -Path crates\meituan-signer -DestinationPath "$env:TEMP\signer.zip"
+$b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:TEMP\signer.zip"))
+Set-Clipboard $b64   # 粘贴到 GitHub → Settings → Secrets and variables → Actions → 新建 SIGNER_MODULE_B64
+```
+
+不配这个 Secret 也能跑，只是产物需要配合 `--signer-url` 指向签名服务才能取数——这与本地构建的行为一致，缺模块会直接报错拦截。
+
+**本机出 Linux 包（不依赖 CI）**
+
+装了 Docker 的话，一条命令就能产出静态链接的 Linux 二进制（不依赖 glibc）：
+
+```powershell
+docker run --rm -v "${PWD}:/src" -w /src -e CARGO_TARGET_DIR=/src/target/linux-musl rust:1.90-bookworm `
+  bash -lc "rustup target add x86_64-unknown-linux-musl && apt-get update -qq && apt-get install -y -qq musl-tools && cargo build --release --target x86_64-unknown-linux-musl --no-default-features -p meituan-cli"
+```
+
+**本机出 macOS 包**
+
+必须在 Mac 上（或 CI 的 macOS runner）执行，Windows 无法交叉编译 macOS：
+
+```bash
+cargo build --release --target aarch64-apple-darwin -p meituan-cli   # Apple Silicon
+cargo build --release --target x86_64-apple-darwin  -p meituan-cli   # Intel
+./scripts/package-release-unix.sh --target aarch64-apple-darwin --no-build
+```
+
+想一个包同时跑两种 Mac，可以合并成通用二进制：
+
+```bash
+lipo -create target/aarch64-apple-darwin/release/agent-meituan \
+             target/x86_64-apple-darwin/release/agent-meituan \
+     -output agent-meituan-universal
+```
+
+**macOS / Linux 安装脚本做了什么**
+
+`scripts/install.sh`（POSIX sh，macOS 与 Linux 通用）与 Windows 版等价：把二进制装到 `~/.local/bin`，抓取配置放到 `~/.local/bin/resources/schemas`（CLI 会自动从可执行文件同级向上找 `resources/schemas`），`SKILL.md` 装到 `~/Doubao/skills/meituan-ops`，并把 PATH 写进 `~/.zshrc` / `~/.bashrc`。支持 `--no-skill`、`--uninstall`、`--prefix=<目录>`。
+
+**两个平台坑**
+
+- **macOS Gatekeeper**：从网上下载的未签名二进制会被拦。首次运行若提示"无法验证开发者"，执行 `xattr -d com.apple.quarantine ./bin/agent-meituan`；要对外分发建议做 codesign + notarize。
+- **Linux 服务器**：无桌面环境时不要装 `login` feature（发布包默认已是 `--no-default-features`），登录在你自己电脑上完成，再 `agent-meituan auth export` → 拷贝 → `auth import` 到服务器。
+
 ### 在豆包里装上这个技能（给使用者看的分步说明）
 
 1. **拿到发布包**：`agent-meituan-<版本>-windows-x64.zip`，解压到任意目录（路径别太深，别在压缩包里直接双击）。
