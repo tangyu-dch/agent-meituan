@@ -1,0 +1,72 @@
+{
+  "dataset": "feedback_summary",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝门店评价实时汇总，包含平均评分、总评价数与好中差评统计",
+  "schema": {
+    "table": "feedback_summaries",
+    "key_fields": ["poi_id"],
+    "columns": [
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店 POI ID",
+        "sources": ["poiId", "poi_id"],
+        "default": "{{poi_id|}}"
+      },
+      {
+        "name": "average_score",
+        "type": "float",
+        "nullable": true,
+        "description": "门店平均评分",
+        "sources": ["score", "averageScore", "average_score"]
+      },
+      {
+        "name": "total_count",
+        "type": "int",
+        "nullable": false,
+        "description": "总评价条数",
+        "sources": ["totalCount", "total_count"],
+        "default": "0"
+      },
+      {
+        "name": "good_count",
+        "type": "int",
+        "nullable": false,
+        "description": "好评条数",
+        "sources": ["goodCount", "good_count"],
+        "default": "0"
+      },
+      {
+        "name": "mid_bad_count",
+        "type": "int",
+        "nullable": false,
+        "description": "中差评条数",
+        "sources": ["midBadCount", "mid_bad_count"],
+        "default": "0"
+      },
+      {
+        "name": "tips",
+        "type": "text",
+        "nullable": false,
+        "description": "平台评分诊断提示信息",
+        "sources": ["tips"],
+        "default": ""
+      }
+    ]
+  },
+  "target": {
+    "dataset": "feedback_summary",
+    "fetch_mode": "api",
+    "method": "GET",
+    "url": "{{feedback_summary_url|https://ecom.meituan.com/emis/gw/rpc/TFeedbackListNewService/queryPoiSummaryPCNew?_tm={{now_ms}}&platform={{platform|0}}&poiId={{poi_id}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/emis/evaluation/poi"
+    ],
+    "mtgsig_placement": "query",
+    "list_path": "data.data"
+  }
+}

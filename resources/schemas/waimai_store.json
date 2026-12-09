@@ -1,0 +1,1301 @@
+{
+  "dataset": "waimai_store",
+  "channel": "waimai",
+  "channel_label": "外卖",
+  "target": {
+    "dataset": "waimai_store",
+    "fetch_mode": "export",
+    "save_to": "downloads/waimai_store_{{today}}_{{filename}}",
+    "mtgsig_placement": "header",
+    "export": {
+      "trigger_url": "{{waimai_store_url|https://waimaieapp.meituan.com/gw/bizdata/report/download?acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "trigger_method": "POST",
+      "trigger_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "Content-Type: application/json;charset=UTF-8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Origin: https://waimaieapp.meituan.com",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com",
+        "X-Requested-With: XMLHttpRequest"
+      ],
+      "trigger_data": "{\"beginDate\":\"{{begin_date|{{days_ago_compact:7}}}}\",\"endDate\":\"{{end_date|{{today_compact}}}}\",\"dateType\":\"1\",\"fields\":\"{{fields|12022,12023,12024,12025,12026,12028,12029,12030,12031,12032,12033,12034,12035,32141,32319,32320,32541,13021,13022,13024,13025,13521,13522,13524,13525,13526,13527,13529,13530,32154,32155,13023,13523,13528,14021,14022,14023,32505,32506,32540,15001,15002,15003,15005,15006,15008,15009,15010,15012,15013,15015,15016,15017,15018,15020,15021,15022,15023,32142,32143,32144,32533,32534,32535,32536,32076,32468,32469,32470,32471,32457,32458,32459,32460,32461,32463,32464,32465,32466,32475,32481,32508,32509,32510,32511,32512,32513,32514,32515,32516,32517,32518,32519,32520,32521,32522,32523,32524,32525,32526,32527,32528,32529,32530,32531,32532,2,3,32449,32454,32455}}\",\"requestCode\":null,\"durationType\":0,\"aggreType\":0,\"acctId\":\"{{external_account_id|{{cookie:acctId}}}}\",\"wmPoiId\":\"-1\",\"poiType\":1,\"ignoreSetRouterProxy\":\"true\",\"wmPoiIds\":\"\"}",
+      "poll_url": "{{waimai_store_poll_url|https://waimaieapp.meituan.com/gw/bizdata/report/download/history?pageSize=20&pageNum=1&ignoreSetRouterProxy=true&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "poll_method": "GET",
+      "poll_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com"
+      ],
+      "poll_list_path": "data.list",
+      "file_id_path": "id",
+      "filename_path": "name",
+      "match_filename_prefix": "门店_全部门店_",
+      "time_path": "operTime",
+      "match_after_trigger": true,
+      "match_pick": "latest",
+      "status_path": "status",
+      "ready_values": [
+        "2"
+      ],
+      "failed_values": [
+        "-1",
+        "3"
+      ],
+      "download_url_path": "url",
+      "poll_interval_ms": 2000,
+      "max_polls": 30
+    }
+  },
+  "description": "美团外卖门店经营明细 CSV 导出与结构化解析，涵盖营业额、流量转化、活动补贴、体验评分与风控准入等全量门店指标",
+  "schema": {
+    "table": "waimai_store_reports",
+    "key_fields": [
+      "business_date",
+      "store_external_id"
+    ],
+    "columns": [
+      {
+        "name": "business_date",
+        "type": "string",
+        "nullable": false,
+        "description": "CSV列「日期」",
+        "sources": [
+          "日期",
+          "business_date",
+          "businessDate"
+        ],
+        "default": "{{today}}"
+      },
+      {
+        "name": "store_name",
+        "type": "string",
+        "nullable": false,
+        "description": "CSV列「门店名称」",
+        "sources": [
+          "门店名称",
+          "store_name",
+          "storeName"
+        ],
+        "default": ""
+      },
+      {
+        "name": "store_external_id",
+        "type": "string",
+        "nullable": false,
+        "description": "CSV列「门店id」（外卖门店 ID）",
+        "sources": [
+          "门店id",
+          "门店ID",
+          "store_external_id",
+          "storeExternalId",
+          "poi_id",
+          "poiId"
+        ],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "province",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「省份」",
+        "sources": [
+          "省份",
+          "province",
+          "province"
+        ]
+      },
+      {
+        "name": "store_city",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「门店所在城市」",
+        "sources": [
+          "门店所在城市",
+          "store_city",
+          "storeCity"
+        ]
+      },
+      {
+        "name": "district",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「区县市」",
+        "sources": [
+          "区县市",
+          "district",
+          "district"
+        ]
+      },
+      {
+        "name": "original_product_price",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商品原价」",
+        "sources": [
+          "商品原价",
+          "original_product_price",
+          "originalProductPrice"
+        ]
+      },
+      {
+        "name": "packaging_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「包装费」",
+        "sources": [
+          "包装费",
+          "packaging_fee",
+          "packagingFee"
+        ]
+      },
+      {
+        "name": "customer_delivery_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「顾客配送费（跑腿/自配送）」",
+        "sources": [
+          "顾客配送费（跑腿/自配送）",
+          "customer_delivery_fee",
+          "customerDeliveryFee"
+        ]
+      },
+      {
+        "name": "subsidy_and_expense",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「补贴及支出」",
+        "sources": [
+          "补贴及支出",
+          "subsidy_and_expense",
+          "subsidyAndExpense"
+        ]
+      },
+      {
+        "name": "merchant_activity_expense",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商家活动支出」",
+        "sources": [
+          "商家活动支出",
+          "merchant_activity_expense",
+          "merchantActivityExpense"
+        ]
+      },
+      {
+        "name": "public_donation",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「公益捐款」",
+        "sources": [
+          "公益捐款",
+          "public_donation",
+          "publicDonation"
+        ]
+      },
+      {
+        "name": "other_expense",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「其它支出」",
+        "sources": [
+          "其它支出",
+          "other_expense",
+          "otherExpense"
+        ]
+      },
+      {
+        "name": "total_before_discount",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「优惠前总额」",
+        "sources": [
+          "优惠前总额",
+          "total_before_discount",
+          "totalBeforeDiscount"
+        ]
+      },
+      {
+        "name": "customer_paid",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「顾客实付」",
+        "sources": [
+          "顾客实付",
+          "customer_paid",
+          "customerPaid"
+        ]
+      },
+      {
+        "name": "valid_orders",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「有效订单」",
+        "sources": [
+          "有效订单",
+          "valid_orders",
+          "validOrders"
+        ]
+      },
+      {
+        "name": "average_paid_order_value",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「实付单均价」",
+        "sources": [
+          "实付单均价",
+          "average_paid_order_value",
+          "averagePaidOrderValue"
+        ]
+      },
+      {
+        "name": "activity_subsidy",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「活动补贴」",
+        "sources": [
+          "活动补贴",
+          "activity_subsidy",
+          "activitySubsidy"
+        ]
+      },
+      {
+        "name": "platform_activity_subsidy",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「平台活动补贴」",
+        "sources": [
+          "平台活动补贴",
+          "platform_activity_subsidy",
+          "platformActivitySubsidy"
+        ]
+      },
+      {
+        "name": "platform_service_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「平台服务费(含佣金和配送服务费)」",
+        "sources": [
+          "平台服务费(含佣金和配送服务费)",
+          "platform_service_fee",
+          "platformServiceFee"
+        ]
+      },
+      {
+        "name": "customer_paid_excluding_coupon",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「顾客实付（不含券）」",
+        "sources": [
+          "顾客实付（不含券）",
+          "customer_paid_excluding_coupon",
+          "customerPaidExcludingCoupon"
+        ]
+      },
+      {
+        "name": "average_paid_order_value_excluding_coupon",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「实付单均价（不含券）」",
+        "sources": [
+          "实付单均价（不含券）",
+          "average_paid_order_value_excluding_coupon",
+          "averagePaidOrderValueExcludingCoupon"
+        ]
+      },
+      {
+        "name": "order_revenue",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「订单收入」",
+        "sources": [
+          "订单收入",
+          "order_revenue",
+          "orderRevenue"
+        ]
+      },
+      {
+        "name": "exposure_users",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「曝光人数」",
+        "sources": [
+          "曝光人数",
+          "exposure_users",
+          "exposureUsers"
+        ]
+      },
+      {
+        "name": "store_visitors",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「入店人数」",
+        "sources": [
+          "入店人数",
+          "store_visitors",
+          "storeVisitors"
+        ]
+      },
+      {
+        "name": "store_entry_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「入店转化率」",
+        "sources": [
+          "入店转化率",
+          "store_entry_conversion_rate",
+          "storeEntryConversionRate"
+        ]
+      },
+      {
+        "name": "order_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「下单转化率」",
+        "sources": [
+          "下单转化率",
+          "order_conversion_rate",
+          "orderConversionRate"
+        ]
+      },
+      {
+        "name": "new_customer_exposure",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「曝光新客」",
+        "sources": [
+          "曝光新客",
+          "new_customer_exposure",
+          "newCustomerExposure"
+        ]
+      },
+      {
+        "name": "new_customer_visitors",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「入店新客」",
+        "sources": [
+          "入店新客",
+          "new_customer_visitors",
+          "newCustomerVisitors"
+        ]
+      },
+      {
+        "name": "new_customer_entry_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「新客入店转化率」",
+        "sources": [
+          "新客入店转化率",
+          "new_customer_entry_conversion_rate",
+          "newCustomerEntryConversionRate"
+        ]
+      },
+      {
+        "name": "new_customer_order_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「新客下单转化率」",
+        "sources": [
+          "新客下单转化率",
+          "new_customer_order_conversion_rate",
+          "newCustomerOrderConversionRate"
+        ]
+      },
+      {
+        "name": "existing_customer_exposure",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「曝光老客」",
+        "sources": [
+          "曝光老客",
+          "existing_customer_exposure",
+          "existingCustomerExposure"
+        ]
+      },
+      {
+        "name": "existing_customer_visitors",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「入店老客」",
+        "sources": [
+          "入店老客",
+          "existing_customer_visitors",
+          "existingCustomerVisitors"
+        ]
+      },
+      {
+        "name": "existing_customer_entry_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「老客入店转化率」",
+        "sources": [
+          "老客入店转化率",
+          "existing_customer_entry_conversion_rate",
+          "existingCustomerEntryConversionRate"
+        ]
+      },
+      {
+        "name": "existing_customer_order_conversion_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「老客下单转化率」",
+        "sources": [
+          "老客下单转化率",
+          "existing_customer_order_conversion_rate",
+          "existingCustomerOrderConversionRate"
+        ]
+      },
+      {
+        "name": "exposure_count",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「曝光次数」",
+        "sources": [
+          "曝光次数",
+          "exposure_count",
+          "exposureCount"
+        ]
+      },
+      {
+        "name": "store_entry_count",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「入店次数」",
+        "sources": [
+          "入店次数",
+          "store_entry_count",
+          "storeEntryCount"
+        ]
+      },
+      {
+        "name": "ordering_users",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「下单人数」",
+        "sources": [
+          "下单人数",
+          "ordering_users",
+          "orderingUsers"
+        ]
+      },
+      {
+        "name": "ordering_new_customers",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「下单新客」",
+        "sources": [
+          "下单新客",
+          "ordering_new_customers",
+          "orderingNewCustomers"
+        ]
+      },
+      {
+        "name": "ordering_existing_customers",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「下单老客」",
+        "sources": [
+          "下单老客",
+          "ordering_existing_customers",
+          "orderingExistingCustomers"
+        ]
+      },
+      {
+        "name": "canceled_orders",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「取消订单」",
+        "sources": [
+          "取消订单",
+          "canceled_orders",
+          "canceledOrders"
+        ]
+      },
+      {
+        "name": "merchant_responsible_canceled_orders",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商责取消订单」",
+        "sources": [
+          "商责取消订单",
+          "merchant_responsible_canceled_orders",
+          "merchantResponsibleCanceledOrders"
+        ]
+      },
+      {
+        "name": "merchant_responsible_cancel_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商责取消率」",
+        "sources": [
+          "商责取消率",
+          "merchant_responsible_cancel_rate",
+          "merchantResponsibleCancelRate"
+        ]
+      },
+      {
+        "name": "business_hours",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「营业时段」",
+        "sources": [
+          "营业时段",
+          "business_hours",
+          "businessHours"
+        ]
+      },
+      {
+        "name": "is_pickup_store",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「是否自取门店」",
+        "sources": [
+          "是否自取门店",
+          "is_pickup_store",
+          "isPickupStore"
+        ]
+      },
+      {
+        "name": "corporate_authorization_completed",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「是否完成法人授权」",
+        "sources": [
+          "是否完成法人授权",
+          "corporate_authorization_completed",
+          "corporateAuthorizationCompleted"
+        ]
+      },
+      {
+        "name": "store_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「店铺分」",
+        "sources": [
+          "店铺分",
+          "store_score",
+          "storeScore"
+        ]
+      },
+      {
+        "name": "peak_hours_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「高峰营业时长得分」",
+        "sources": [
+          "高峰营业时长得分",
+          "peak_hours_score",
+          "peakHoursScore"
+        ]
+      },
+      {
+        "name": "quality_product_rate_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「优质商品率得分」",
+        "sources": [
+          "优质商品率得分",
+          "quality_product_rate_score",
+          "qualityProductRateScore"
+        ]
+      },
+      {
+        "name": "merchant_no_acceptance_rate_score",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「商家不接单率得分」",
+        "sources": [
+          "商家不接单率得分",
+          "merchant_no_acceptance_rate_score",
+          "merchantNoAcceptanceRateScore"
+        ]
+      },
+      {
+        "name": "negative_review_reply_rate_score",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「差评回复率得分」",
+        "sources": [
+          "差评回复率得分",
+          "negative_review_reply_rate_score",
+          "negativeReviewReplyRateScore"
+        ]
+      },
+      {
+        "name": "merchant_rating_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商家评分得分」",
+        "sources": [
+          "商家评分得分",
+          "merchant_rating_score",
+          "merchantRatingScore"
+        ]
+      },
+      {
+        "name": "avg_daily_peak_hours_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30日日均高峰营业时长」",
+        "sources": [
+          "近30日日均高峰营业时长",
+          "avg_daily_peak_hours_last_3_0d",
+          "avgDailyPeakHoursLast30d"
+        ]
+      },
+      {
+        "name": "quality_product_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「优质商品率」",
+        "sources": [
+          "优质商品率",
+          "quality_product_rate",
+          "qualityProductRate"
+        ]
+      },
+      {
+        "name": "merchant_no_acceptance_rate_last_3_0d",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「近30日商家不接单率」",
+        "sources": [
+          "近30日商家不接单率",
+          "merchant_no_acceptance_rate_last_3_0d",
+          "merchantNoAcceptanceRateLast30d"
+        ]
+      },
+      {
+        "name": "negative_review_reply_rate_last_3_0d",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「近30日差评回复率」",
+        "sources": [
+          "近30日差评回复率",
+          "negative_review_reply_rate_last_3_0d",
+          "negativeReviewReplyRateLast30d"
+        ]
+      },
+      {
+        "name": "avg_merchant_rating_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30日日均商家评分」",
+        "sources": [
+          "近30日日均商家评分",
+          "avg_merchant_rating_last_3_0d",
+          "avgMerchantRatingLast30d"
+        ]
+      },
+      {
+        "name": "menu_richness_score",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「菜单丰富度得分」",
+        "sources": [
+          "菜单丰富度得分",
+          "menu_richness_score",
+          "menuRichnessScore"
+        ]
+      },
+      {
+        "name": "decoration_richness_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「装修丰富度得分」",
+        "sources": [
+          "装修丰富度得分",
+          "decoration_richness_score",
+          "decorationRichnessScore"
+        ]
+      },
+      {
+        "name": "service_feature_richness_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「服务功能丰富度得分」",
+        "sources": [
+          "服务功能丰富度得分",
+          "service_feature_richness_score",
+          "serviceFeatureRichnessScore"
+        ]
+      },
+      {
+        "name": "menu_richness",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「菜单丰富度」",
+        "sources": [
+          "菜单丰富度",
+          "menu_richness",
+          "menuRichness"
+        ]
+      },
+      {
+        "name": "decoration_richness",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「装修丰富度」",
+        "sources": [
+          "装修丰富度",
+          "decoration_richness",
+          "decorationRichness"
+        ]
+      },
+      {
+        "name": "service_feature_richness",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「服务功能丰富度」",
+        "sources": [
+          "服务功能丰富度",
+          "service_feature_richness",
+          "serviceFeatureRichness"
+        ]
+      },
+      {
+        "name": "meal_completion_report_rate_or_delivery_timeliness",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「出餐完成上报率/配送准时率」",
+        "sources": [
+          "出餐完成上报率/配送准时率",
+          "meal_completion_report_rate_or_delivery_timeliness",
+          "mealCompletionReportRateOrDeliveryTimeliness"
+        ]
+      },
+      {
+        "name": "basic_business_hours_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「基础营业时长得分」",
+        "sources": [
+          "基础营业时长得分",
+          "basic_business_hours_score",
+          "basicBusinessHoursScore"
+        ]
+      },
+      {
+        "name": "basic_business_hours",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「基础营业时长」",
+        "sources": [
+          "基础营业时长",
+          "basic_business_hours",
+          "basicBusinessHours"
+        ]
+      },
+      {
+        "name": "meal_completion_report_rate_or_delivery_timeliness_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「出餐完成上报率得分/配送准时率得分」",
+        "sources": [
+          "出餐完成上报率得分/配送准时率得分",
+          "meal_completion_report_rate_or_delivery_timeliness_score",
+          "mealCompletionReportRateOrDeliveryTimelinessScore"
+        ]
+      },
+      {
+        "name": "qualification_info_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「资质信息得分」",
+        "sources": [
+          "资质信息得分",
+          "qualification_info_score",
+          "qualificationInfoScore"
+        ]
+      },
+      {
+        "name": "qualification_info_achievement_items",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「资质信息达成项」",
+        "sources": [
+          "资质信息达成项",
+          "qualification_info_achievement_items",
+          "qualificationInfoAchievementItems"
+        ]
+      },
+      {
+        "name": "environment_info_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「环境信息得分」",
+        "sources": [
+          "环境信息得分",
+          "environment_info_score",
+          "environmentInfoScore"
+        ]
+      },
+      {
+        "name": "environment_info_achievement_items",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「环境信息达成项」",
+        "sources": [
+          "环境信息达成项",
+          "environment_info_achievement_items",
+          "environmentInfoAchievementItems"
+        ]
+      },
+      {
+        "name": "delivery_info_upload_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「配送信息上传率」",
+        "sources": [
+          "配送信息上传率",
+          "delivery_info_upload_rate",
+          "deliveryInfoUploadRate"
+        ]
+      },
+      {
+        "name": "errand_orders",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「跑腿发单数量」",
+        "sources": [
+          "跑腿发单数量",
+          "errand_orders",
+          "errandOrders"
+        ]
+      },
+      {
+        "name": "errand_delivery_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「跑腿配送费」",
+        "sources": [
+          "跑腿配送费",
+          "errand_delivery_fee",
+          "errandDeliveryFee"
+        ]
+      },
+      {
+        "name": "errand_tip",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「跑腿小费」",
+        "sources": [
+          "跑腿小费",
+          "errand_tip",
+          "errandTip"
+        ]
+      },
+      {
+        "name": "avg_errand_delivery_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「单均跑腿配送费用」",
+        "sources": [
+          "单均跑腿配送费用",
+          "avg_errand_delivery_fee",
+          "avgErrandDeliveryFee"
+        ]
+      },
+      {
+        "name": "overall_experience_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「综合体验分」",
+        "sources": [
+          "综合体验分",
+          "overall_experience_score",
+          "overallExperienceScore"
+        ]
+      },
+      {
+        "name": "product_quality_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商品质量分」",
+        "sources": [
+          "商品质量分",
+          "product_quality_score",
+          "productQualityScore"
+        ]
+      },
+      {
+        "name": "service_experience_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「服务体验分」",
+        "sources": [
+          "服务体验分",
+          "service_experience_score",
+          "serviceExperienceScore"
+        ]
+      },
+      {
+        "name": "product_satisfaction",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「商品满意度」",
+        "sources": [
+          "商品满意度",
+          "product_satisfaction",
+          "productSatisfaction"
+        ]
+      },
+      {
+        "name": "packaging_satisfaction",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「包装满意度」",
+        "sources": [
+          "包装满意度",
+          "packaging_satisfaction",
+          "packagingSatisfaction"
+        ]
+      },
+      {
+        "name": "repurchase_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「复购率」",
+        "sources": [
+          "复购率",
+          "repurchase_rate",
+          "repurchaseRate"
+        ]
+      },
+      {
+        "name": "message_reply_rate_metric_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「消息回复率指标得分」",
+        "sources": [
+          "消息回复率指标得分",
+          "message_reply_rate_metric_score",
+          "messageReplyRateMetricScore"
+        ]
+      },
+      {
+        "name": "message_reply_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「消息回复率」",
+        "sources": [
+          "消息回复率",
+          "message_reply_rate",
+          "messageReplyRate"
+        ]
+      },
+      {
+        "name": "service_negative_feedback_rate_metric_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「服务负反馈率指标得分」",
+        "sources": [
+          "服务负反馈率指标得分",
+          "service_negative_feedback_rate_metric_score",
+          "serviceNegativeFeedbackRateMetricScore"
+        ]
+      },
+      {
+        "name": "food_safety_negative_feedback_rate_metric_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「食品安全负反馈率指标得分」",
+        "sources": [
+          "食品安全负反馈率指标得分",
+          "food_safety_negative_feedback_rate_metric_score",
+          "foodSafetyNegativeFeedbackRateMetricScore"
+        ]
+      },
+      {
+        "name": "food_safety_negative_feedback_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「食品安全负反馈率」",
+        "sources": [
+          "食品安全负反馈率",
+          "food_safety_negative_feedback_rate",
+          "foodSafetyNegativeFeedbackRate"
+        ]
+      },
+      {
+        "name": "must_order_rank_status",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「必点榜上榜状态」",
+        "sources": [
+          "必点榜上榜状态",
+          "must_order_rank_status",
+          "mustOrderRankStatus"
+        ]
+      },
+      {
+        "name": "service_negative_feedback_rate_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30天服务负反馈率」",
+        "sources": [
+          "近30天服务负反馈率",
+          "service_negative_feedback_rate_last_3_0d",
+          "serviceNegativeFeedbackRateLast30d"
+        ]
+      },
+      {
+        "name": "business_open_rate_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30天营业率」",
+        "sources": [
+          "近30天营业率",
+          "business_open_rate_last_3_0d",
+          "businessOpenRateLast30d"
+        ]
+      },
+      {
+        "name": "food_safety_rank_rate_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30天食安排名率」",
+        "sources": [
+          "近30天食安排名率",
+          "food_safety_rank_rate_last_3_0d",
+          "foodSafetyRankRateLast30d"
+        ]
+      },
+      {
+        "name": "keep_rank_dine_in_label",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「保榜-堂食标签」",
+        "sources": [
+          "保榜-堂食标签",
+          "keep_rank_dine_in_label",
+          "keepRankDineInLabel"
+        ]
+      },
+      {
+        "name": "total_rank_position",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「总分位次」",
+        "sources": [
+          "总分位次",
+          "total_rank_position",
+          "totalRankPosition"
+        ]
+      },
+      {
+        "name": "annual_repurchase_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度复购率得分」",
+        "sources": [
+          "年度复购率得分",
+          "annual_repurchase_score",
+          "annualRepurchaseScore"
+        ]
+      },
+      {
+        "name": "annual_food_safety_rank_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度食安排名率」",
+        "sources": [
+          "年度食安排名率",
+          "annual_food_safety_rank_rate",
+          "annualFoodSafetyRankRate"
+        ]
+      },
+      {
+        "name": "annual_product_satisfaction",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度商品满意度」",
+        "sources": [
+          "年度商品满意度",
+          "annual_product_satisfaction",
+          "annualProductSatisfaction"
+        ]
+      },
+      {
+        "name": "annual_packaging_satisfaction",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度包装满意度」",
+        "sources": [
+          "年度包装满意度",
+          "annual_packaging_satisfaction",
+          "annualPackagingSatisfaction"
+        ]
+      },
+      {
+        "name": "annual_quality_user_operation_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度品质用户经营分」",
+        "sources": [
+          "年度品质用户经营分",
+          "annual_quality_user_operation_score",
+          "annualQualityUserOperationScore"
+        ]
+      },
+      {
+        "name": "annual_avg_peak_hours_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度平均高峰营业时长分」",
+        "sources": [
+          "年度平均高峰营业时长分",
+          "annual_avg_peak_hours_score",
+          "annualAvgPeakHoursScore"
+        ]
+      },
+      {
+        "name": "annual_dine_in_taste_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度堂食口味分」",
+        "sources": [
+          "年度堂食口味分",
+          "annual_dine_in_taste_score",
+          "annualDineInTasteScore"
+        ]
+      },
+      {
+        "name": "annual_delivery_issue_order_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度配送问题订单率」",
+        "sources": [
+          "年度配送问题订单率",
+          "annual_delivery_issue_order_rate",
+          "annualDeliveryIssueOrderRate"
+        ]
+      },
+      {
+        "name": "annual_order_complaint_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度订单差评率」",
+        "sources": [
+          "年度订单差评率",
+          "annual_order_complaint_rate",
+          "annualOrderComplaintRate"
+        ]
+      },
+      {
+        "name": "annual_decoration_richness",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度装修丰富度」",
+        "sources": [
+          "年度装修丰富度",
+          "annual_decoration_richness",
+          "annualDecorationRichness"
+        ]
+      },
+      {
+        "name": "annual_menu_richness",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度菜单丰富度」",
+        "sources": [
+          "年度菜单丰富度",
+          "annual_menu_richness",
+          "annualMenuRichness"
+        ]
+      },
+      {
+        "name": "annual_user_im_reply_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度用户IM回复率」",
+        "sources": [
+          "年度用户IM回复率",
+          "annual_user_im_reply_rate",
+          "annualUserImReplyRate"
+        ]
+      },
+      {
+        "name": "annual_complaint_reply_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「年度差评回复率」",
+        "sources": [
+          "年度差评回复率",
+          "annual_complaint_reply_rate",
+          "annualComplaintReplyRate"
+        ]
+      },
+      {
+        "name": "access_dine_in_label",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「准入-堂食标签」",
+        "sources": [
+          "准入-堂食标签",
+          "access_dine_in_label",
+          "accessDineInLabel"
+        ]
+      },
+      {
+        "name": "food_safety_access_requirement",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「食安准入要求」",
+        "sources": [
+          "食安准入要求",
+          "food_safety_access_requirement",
+          "foodSafetyAccessRequirement"
+        ]
+      },
+      {
+        "name": "qualification_valid",
+        "type": "string",
+        "nullable": true,
+        "description": "CSV列「资质有效」",
+        "sources": [
+          "资质有效",
+          "qualification_valid",
+          "qualificationValid"
+        ]
+      },
+      {
+        "name": "business_days_last_3_6_5d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近365日营业天数」",
+        "sources": [
+          "近365日营业天数",
+          "business_days_last_3_6_5d",
+          "businessDaysLast365d"
+        ]
+      },
+      {
+        "name": "orders_last_3_0d",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「近30日订单量」",
+        "sources": [
+          "近30日订单量",
+          "orders_last_3_0d",
+          "ordersLast30d"
+        ]
+      },
+      {
+        "name": "keep_rank_overall_experience_score",
+        "type": "float",
+        "nullable": true,
+        "description": "CSV列「综合体验分」",
+        "sources": [
+          "综合体验分",
+          "keep_rank_overall_experience_score",
+          "keepRankOverallExperienceScore"
+        ]
+      }
+    ]
+  }
+}

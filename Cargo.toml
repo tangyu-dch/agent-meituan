@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/meituan-session",
+    "crates/meituan-login",
+    "crates/meituan-client",
+    "crates/meituan-signature",
+    "crates/meituan-storage",
+    "apps/cli",
+    "apps/desktop/src-tauri",
+]
+
+# 私有加签实现（不随仓库分发；本地存在时由 crates/meituan-signature 自动探测启用）
+exclude = ["crates/meituan-signer"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+dirs = "6.0"
+futures-util = "0.3"
+mongodb = "3.2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "sqlite", "postgres", "mysql", "chrono"] }
+tokio = { version = "1.43", features = ["macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = "0.26"
+url = "2.5"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

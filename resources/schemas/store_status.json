@@ -1,0 +1,48 @@
+{
+  "dataset": "store_status",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝门店实时营业状态与平台下线/异常原因说明",
+  "schema": {
+    "table": "store_statuses",
+    "key_fields": ["shop_id"],
+    "columns": [
+      {
+        "name": "shop_id",
+        "type": "string",
+        "nullable": false,
+        "description": "门店 Shop ID（对应门店列表 poiId）",
+        "sources": ["shopId", "shop_id", "poiId"],
+        "default": "{{shop_id}}"
+      },
+      {
+        "name": "show",
+        "type": "bool",
+        "nullable": true,
+        "description": "平台展示/营业状态标记（true=营业中，false=未展示/下线）",
+        "sources": ["show"]
+      },
+      {
+        "name": "platform_status_message",
+        "type": "string",
+        "nullable": false,
+        "description": "平台返回的状态提示或下线原因描述",
+        "sources": ["message", "platformStatusMessage"],
+        "default": ""
+      }
+    ]
+  },
+  "target": {
+    "dataset": "store_status",
+    "fetch_mode": "api",
+    "method": "GET",
+    "url": "{{store_status_url|https://ecom.meituan.com/poi/merchant/mtecompc/paternity/getPaternity?shopId={{shop_id}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*",
+      "Referer: https://ecom.meituan.com/poi/bpc/mt/report?queryfromiframe=mtmerchant",
+      "m-spanname: /poi/merchant/mtecompc/paternity/getPaternity",
+      "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8"
+    ],
+    "list_path": "data"
+  }
+}

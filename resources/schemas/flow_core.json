@@ -1,0 +1,111 @@
+{
+  "dataset": "flow_core",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝流量分析核心指标，解析曝光、访问、转化率及店均对比指标",
+  "schema": {
+    "table": "flow_core_metrics",
+    "key_fields": ["poi_id", "stat_date", "metric_name"],
+    "columns": [
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "门店 POI ID（-1 表示全部门店）",
+        "sources": ["poiId", "poi_id"],
+        "default": "{{poi_id|-1}}"
+      },
+      {
+        "name": "stat_date",
+        "type": "string",
+        "nullable": false,
+        "description": "指标统计日期（YYYY-MM-DD）",
+        "sources": ["statDate", "stat_date", "date", "calDt"],
+        "default": "{{today}}"
+      },
+      {
+        "name": "metric_name",
+        "type": "string",
+        "nullable": false,
+        "description": "指标名称（如曝光人数、访问人数、曝光-访问转化率等）",
+        "sources": ["rows.0.0.name", "metric_name", "name"],
+        "default": "metric-{{row_index}}"
+      },
+      {
+        "name": "metric_value",
+        "type": "float",
+        "nullable": true,
+        "description": "当前指标数值（百分比按百分点数值存储）",
+        "sources": ["rows.0.0.value", "rows.0.0.label", "metric_value"],
+        "extract_number": true
+      },
+      {
+        "name": "value_label",
+        "type": "string",
+        "nullable": true,
+        "description": "当前指标展示文本",
+        "sources": ["rows.0.0.value", "rows.0.0.hoverValue", "value_label"]
+      },
+      {
+        "name": "compare_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "较对比日期变化率（百分点）",
+        "sources": ["rows.0.1.value", "compare_rate"],
+        "extract_number": true
+      },
+      {
+        "name": "compare_label",
+        "type": "string",
+        "nullable": true,
+        "description": "较对比日期变化展示文本",
+        "sources": ["rows.0.1.value", "compare_label"]
+      },
+      {
+        "name": "store_avg",
+        "type": "float",
+        "nullable": true,
+        "description": "门店均值",
+        "sources": ["rows.1.0.value", "store_avg"],
+        "extract_number": true
+      },
+      {
+        "name": "store_avg_label",
+        "type": "string",
+        "nullable": true,
+        "description": "门店均值展示文本",
+        "sources": ["rows.1.0.value", "store_avg_label"]
+      },
+      {
+        "name": "store_avg_rate",
+        "type": "float",
+        "nullable": true,
+        "description": "门店均值变化率（百分点）",
+        "sources": ["rows.1.1.value", "store_avg_rate"],
+        "extract_number": true
+      },
+      {
+        "name": "metric_tip",
+        "type": "text",
+        "nullable": true,
+        "description": "指标统计口径说明",
+        "sources": ["rows.0.0.tip", "metric_tip"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "flow_core",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{flow_core_url|https://ecom.meituan.com/emis/gw/TPcFlowAnalysisService/getCoreMetric?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Content-Type: application/json;charset=UTF-8",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/bizguide/flow-analysis/overview?commonParams=%7B%22acl_user_id%22%3A0%7D"
+    ],
+    "data": "{\"startTime\":{{start_time|{{today_start_ms}}}},\"endTime\":{{end_time|{{today_end_ms}}}},\"granularity\":\"{{granularity|DAY}}\",\"condition\":{\"poiId\":\"{{poi_id|-1}}\",\"platform\":{{platform|2}},\"tab\":\"{{tab|0}}\",\"cmpType\":\"{{cmp_type|POP}}\"}}",
+    "mtgsig_placement": "query",
+    "list_path": "data.subBaseModule.summaries.*"
+  }
+}

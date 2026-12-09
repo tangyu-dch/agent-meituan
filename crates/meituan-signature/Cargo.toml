@@ -1,0 +1,17 @@
+[package]
+name = "meituan-signature"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# 说明：本 crate 只是一个"能力探测 + 降级"的薄封装。
+# 真正的本地加签实现放在 crates/meituan-signer（不随仓库分发，见 .gitignore）。
+# 构建脚本会探测该目录是否存在：
+#   - 存在：编译期启用本地加签；
+#   - 不存在：退化为远程签名服务（--signer-url），并在需要本地加签时给出明确提示。
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+url.workspace = true
+rquickjs = "0.15"

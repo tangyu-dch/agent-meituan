@@ -1,0 +1,9 @@
+{
+  "vars": {
+    "base_url": "https://ecom.meituan.com",
+    "page_size": "50",
+    "yoda_ready": "h5",
+    "csec_version": "4.3.0",
+    "csec_platform": "4"
+  }
+}

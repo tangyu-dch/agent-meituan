@@ -1,0 +1,97 @@
+{
+  "dataset": "waimai_finance",
+  "channel": "waimai",
+  "channel_label": "外卖",
+  "description": "美团外卖财务推广费流水导出与解析，记录门店推广费充值、消耗与交易流水明细",
+  "schema": {
+    "table": "waimai_finance_reports",
+    "key_fields": ["transaction_no", "store_external_id", "transaction_time"],
+    "columns": [
+      {
+        "name": "store_external_id",
+        "type": "string",
+        "nullable": false,
+        "description": "外卖门店 ID",
+        "sources": ["门店id", "门店ID", "store_external_id", "storeExternalId"],
+        "default": ""
+      },
+      {
+        "name": "transaction_time",
+        "type": "string",
+        "nullable": true,
+        "description": "推广费流水交易时间",
+        "sources": ["日期", "transaction_time", "transactionTime"]
+      },
+      {
+        "name": "transaction_type",
+        "type": "string",
+        "nullable": true,
+        "description": "流水交易类型",
+        "sources": ["类型", "transaction_type", "transactionType"]
+      },
+      {
+        "name": "amount",
+        "type": "float",
+        "nullable": true,
+        "description": "交易变动金额（元）",
+        "sources": ["金额(元)", "amount"]
+      },
+      {
+        "name": "current_balance",
+        "type": "float",
+        "nullable": true,
+        "description": "交易后账户现有余额（元）",
+        "sources": ["现有余额", "current_balance", "currentBalance"]
+      },
+      {
+        "name": "transaction_status",
+        "type": "string",
+        "nullable": true,
+        "description": "交易状态",
+        "sources": ["状态", "transaction_status", "transactionStatus"]
+      },
+      {
+        "name": "transaction_no",
+        "type": "string",
+        "nullable": false,
+        "description": "平台交易流水号",
+        "sources": ["交易号", "transaction_no", "transactionNo"],
+        "default": "row-{{row_index}}"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "waimai_finance",
+    "fetch_mode": "export",
+    "download_only": true,
+    "save_to": "downloads/waimai_finance_{{today}}_{{filename}}",
+    "mtgsig_placement": "query",
+    "export": {
+      "trigger_url": "{{waimai_finance_url|https://waimaieapp.meituan.com/finance/pc/api/billDownload/createBillExportTask?wmPoiId=-1&wmSettleId=-1&bizType={{biz_type|34}}&beginDate={{begin_date|{{days_ago:7}}}}&endDate={{end_date|{{today}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "trigger_method": "GET",
+      "trigger_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "Referer: https://waimaieapp.meituan.com/finance/pc/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%3A%2F%2Fe.waimai.meituan.com"
+      ],
+      "task_id_path": "data.0",
+      "poll_url": "{{waimai_finance_poll_url|https://waimaieapp.meituan.com/finance/pc/api/billDownload/getBillDownloadList?pageNo=1&pageSize=20&bizType={{biz_type|34}}&beginDate={{begin_date|{{days_ago:7}}}}&endDate={{end_date|{{today}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "poll_method": "GET",
+      "poll_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "Referer: https://waimaieapp.meituan.com/finance/pc/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%3A%2F%2Fe.waimai.meituan.com"
+      ],
+      "poll_list_path": "data.taskList",
+      "match_field": "taskNo",
+      "match_value": "{{task_id}}",
+      "filename_path": "taskUrl",
+      "status_path": "taskStatus",
+      "ready_values": ["50"],
+      "failed_values": ["-1", "99"],
+      "download_url_path": "taskUrl",
+      "poll_interval_ms": 2000,
+      "max_polls": 30
+    }
+  }
+}

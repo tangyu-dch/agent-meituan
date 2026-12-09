@@ -1,0 +1,166 @@
+{
+  "dataset": "ros",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝门店 ROS（运营评分）明细，包含总分、门店星级与装修/商品/营销/服务/经营分项得分",
+  "schema": {
+    "table": "store_ros",
+    "key_fields": ["poi_id", "start_time"],
+    "columns": [
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店 POI ID",
+        "sources": [
+          "poi_id",
+          "poiId",
+          "id",
+          "tableContents.poi_name.poiId",
+          "tableContents.poi_name.shopId"
+        ],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "poi_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店名称",
+        "sources": [
+          "poi_name",
+          "poiName",
+          "storeName",
+          "tableContents.poi_name.poiName"
+        ],
+        "default": ""
+      },
+      {
+        "name": "city_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市",
+        "sources": ["city_name", "cityName", "tableContents.poi_city_name"],
+        "default": ""
+      },
+      {
+        "name": "ros_score",
+        "type": "float",
+        "nullable": false,
+        "description": "门店 ROS 综合得分",
+        "sources": ["ros_score", "rosScore", "score", "tableContents.poi_ros_score"],
+        "default": "0"
+      },
+      {
+        "name": "poi_level",
+        "type": "int",
+        "nullable": true,
+        "description": "门店等级/星级",
+        "sources": ["poi_level", "poiLevel", "level", "tableContents.poi_level"]
+      },
+      {
+        "name": "start_time",
+        "type": "string",
+        "nullable": false,
+        "description": "统计周期开始时间",
+        "sources": ["start_time", "startTime", "date"],
+        "default": "{{now_iso}}"
+      },
+      {
+        "name": "decoration_score",
+        "type": "float",
+        "nullable": true,
+        "description": "装修分项得分",
+        "sources": [
+          "decoration_score",
+          "decorationScore",
+          "decoration.obtainScore",
+          "decoration.obtain_score",
+          "decoration.score",
+          "decoration",
+          "tableContents.poi_decoration.obtainScore"
+        ]
+      },
+      {
+        "name": "product_score",
+        "type": "float",
+        "nullable": true,
+        "description": "商品分项得分",
+        "sources": [
+          "product_score",
+          "productScore",
+          "product.obtainScore",
+          "product.obtain_score",
+          "product.score",
+          "product",
+          "tableContents.poi_product.obtainScore"
+        ]
+      },
+      {
+        "name": "marketing_score",
+        "type": "float",
+        "nullable": true,
+        "description": "营销分项得分",
+        "sources": [
+          "marketing_score",
+          "marketingScore",
+          "marketing.obtainScore",
+          "marketing.obtain_score",
+          "marketing.score",
+          "marketing",
+          "tableContents.poi_marketing.obtainScore"
+        ]
+      },
+      {
+        "name": "service_score",
+        "type": "float",
+        "nullable": true,
+        "description": "服务分项得分",
+        "sources": [
+          "service_score.obtainScore",
+          "service_score.obtain_score",
+          "service_score.score",
+          "service_score",
+          "serviceScore",
+          "tableContents.poi_service.obtainScore"
+        ]
+      },
+      {
+        "name": "business_score",
+        "type": "float",
+        "nullable": true,
+        "description": "经营结果分项得分",
+        "sources": [
+          "business_score",
+          "businessScore",
+          "business_result.obtainScore",
+          "business_result.obtain_score",
+          "business_result.score",
+          "business_result",
+          "tableContents.poi_business_result.obtainScore"
+        ]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "ros",
+    "mtgsig_placement": "header",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{ros_url|https://ecom.meituan.com/emis/gw/IGrowthROSSummaryService/getTableContent?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/operation/ros-merchants?pageSource=2",
+      "Content-Type: application/json;charset=UTF-8"
+    ],
+    "data": "{\"poiIds\":{{poi_ids|[\"-1\"]}},\"allPoiSelected\":{{all_poi_selected|true}},\"timeSection\":{\"startTimeStamp\":{{start_time_ms|{{yesterday_start_ms}}}},\"endTimeStamp\":{{end_time_ms|{{yesterday_end_ms}}}}},\"requestSource\":\"KDB\",\"pageRequestType\":\"POI_DETAIL\",\"page\":{\"pageNo\":{{page}},\"pageSize\":{{page_size}}},\"rosPoiPageParamDto\":{\"updateAreaTypeIds\":[],\"rosGrades\":[]}}",
+    "list_path": "data.tableContent",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 50,
+      "max_pages": 0,
+      "total_path": "data.pageDto.totalCount"
+    }
+  }
+}

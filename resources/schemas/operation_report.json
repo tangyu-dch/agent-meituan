@@ -1,0 +1,112 @@
+{
+  "dataset": "operation_report",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝经营报表异步生成与下载结果（按文件名精确匹配导出记录并落盘解析）",
+  "schema": {
+    "table": "operation_reports",
+    "key_fields": ["file_name", "stat_date"],
+    "columns": [
+      {
+        "name": "file_name",
+        "type": "string",
+        "nullable": false,
+        "description": "经营报表生成文件名",
+        "sources": ["fileName", "file_name", "name"],
+        "default": "{{expected_filename|row-{{row_index}}}}"
+      },
+      {
+        "name": "stat_date",
+        "type": "string",
+        "nullable": false,
+        "description": "报表统计日期或门店/日期维度标识",
+        "sources": ["日期", "统计日期", "statDate", "stat_date", "createTime"],
+        "default": "{{today}}"
+      },
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": true,
+        "description": "门店 POI ID",
+        "sources": ["门店ID", "门店id", "poiId", "poi_id"]
+      },
+      {
+        "name": "poi_name",
+        "type": "string",
+        "nullable": true,
+        "description": "门店名称",
+        "sources": ["门店名称", "poiName", "poi_name"]
+      },
+      {
+        "name": "status",
+        "type": "int",
+        "nullable": true,
+        "description": "平台导出任务状态（0=生成中，1=已完成，2=已过期）",
+        "sources": ["status", "upstreamStatus"]
+      },
+      {
+        "name": "download_url",
+        "type": "text",
+        "nullable": true,
+        "description": "经营报表文件下载地址",
+        "sources": ["url", "downloadUrl", "download_url"]
+      },
+      {
+        "name": "trade_amount",
+        "type": "float",
+        "nullable": true,
+        "description": "交易额/营业额（元）",
+        "sources": ["交易额", "营业额", "核销金额", "tradeAmount"]
+      },
+      {
+        "name": "order_count",
+        "type": "int",
+        "nullable": true,
+        "description": "订单数/核销笔数",
+        "sources": ["订单数", "核销量", "消费笔数", "orderCount"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "operation_report",
+    "deprecated": "经营报表需按账号传 indicators 指标编码且文件名强匹配，已标记下线；请改用 profit + voucher + ros 组合出报表",
+    "fetch_mode": "export",
+    "download_only": true,
+    "save_to": "downloads/operation_report_{{today}}_{{filename}}",
+    "mtgsig_placement": "query",
+    "export": {
+      "trigger_url": "{{operation_report_url|https://ecom.meituan.com/emis/gw/TOperationReportDownloadService/generateReportFile?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+      "trigger_method": "POST",
+      "trigger_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Origin: https://ecom.meituan.com",
+        "Referer: https://ecom.meituan.com/bizguide/export?tabKey=REPORT_FORM&commonParams=%7B%22acl_user_id%22%3A0%7D",
+        "Content-Type: application/json",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "x-requested-with: XMLHttpRequest"
+      ],
+      "trigger_data": "{\"brandId\":{{brand_id|null}},\"dateYoY\":{{date_yoy|false}},\"endDate\":{{end_date|{{today_end_ms}}}},\"platform\":{{platform|2}},\"beginDate\":{{begin_date|{{days_ago_ms:7}}}},\"cycleType\":{{cycle_type|1}},\"dateRatio\":{{date_ratio|false}},\"productId\":\"{{product_id|}}\",\"indicators\":{{indicators|[]}},\"showChannel\":{{show_channel|false}},\"poiChooseInfo\":{{poi_choose_info|{\"allPoi\":true}}}}",
+      "trigger_filename_path": "data.reportInfo.fileName",
+      "poll_url": "{{operation_report_poll_url|https://ecom.meituan.com/emis/gw/TOperationReportDownloadService/getReportRecords?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+      "poll_method": "POST",
+      "poll_headers": [
+        "Accept: application/JSON, text/plain, */*",
+        "Origin: https://ecom.meituan.com",
+        "Referer: https://ecom.meituan.com/bizguide/export?tabKey=REPORT_LIST&commonParams=%7B%22acl_user_id%22%3A0%7D",
+        "Content-Type: application/JSON",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "x-requested-with: XMLHttpRequest"
+      ],
+      "poll_data": "{\"currPage\":1,\"pageSize\":20}",
+      "poll_list_path": "data.reports",
+      "filename_path": "fileName",
+      "match_filename_exact": "{{expected_filename}}",
+      "status_path": "status",
+      "ready_values": ["1", "DONE", "SUCCESS"],
+      "failed_values": ["2", "FAILED"],
+      "download_url_path": "url",
+      "poll_interval_ms": 5000,
+      "max_polls": 60
+    }
+  }
+}

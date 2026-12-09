@@ -1,0 +1,312 @@
+{
+  "dataset": "waimai_order",
+  "channel": "waimai",
+  "channel_label": "外卖",
+  "description": "美团外卖订单明细 CSV 导出与结构化解析，包含订单金额、活动支出、配送状态与营销标签",
+  "schema": {
+    "table": "waimai_order_reports",
+    "key_fields": ["order_no"],
+    "columns": [
+      {
+        "name": "business_date",
+        "type": "string",
+        "nullable": false,
+        "description": "业务统计日期",
+        "sources": ["日期", "business_date", "businessDate"],
+        "default": "{{today}}"
+      },
+      {
+        "name": "order_no",
+        "type": "string",
+        "nullable": false,
+        "description": "外卖订单编号",
+        "sources": ["订单编号", "order_no", "orderNo"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "store_city",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市",
+        "sources": ["门店所在城市", "store_city", "storeCity"],
+        "default": ""
+      },
+      {
+        "name": "store_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店名称",
+        "sources": ["门店名称", "store_name", "storeName"],
+        "default": ""
+      },
+      {
+        "name": "store_external_id",
+        "type": "string",
+        "nullable": false,
+        "description": "外卖门店 ID",
+        "sources": ["门店id", "门店ID", "store_external_id", "storeExternalId"],
+        "default": ""
+      },
+      {
+        "name": "order_sequence",
+        "type": "int",
+        "nullable": true,
+        "description": "门店当日订单流水序号",
+        "sources": ["订单序号", "order_sequence", "orderSequence"]
+      },
+      {
+        "name": "placed_at",
+        "type": "string",
+        "nullable": true,
+        "description": "顾客下单时间",
+        "sources": ["下单时间", "placed_at", "placedAt"]
+      },
+      {
+        "name": "completed_at",
+        "type": "string",
+        "nullable": true,
+        "description": "订单完成时间",
+        "sources": ["完成时间", "completed_at", "completedAt"]
+      },
+      {
+        "name": "delivery_duration",
+        "type": "float",
+        "nullable": true,
+        "description": "配送耗时（分钟）",
+        "sources": ["配送时长", "delivery_duration", "deliveryDuration"]
+      },
+      {
+        "name": "order_status",
+        "type": "string",
+        "nullable": true,
+        "description": "订单状态",
+        "sources": ["订单状态", "order_status", "orderStatus"]
+      },
+      {
+        "name": "is_preorder",
+        "type": "string",
+        "nullable": true,
+        "description": "是否预订单",
+        "sources": ["是否预订单", "is_preorder", "isPreorder"]
+      },
+      {
+        "name": "is_store_pickup",
+        "type": "string",
+        "nullable": true,
+        "description": "是否到店自取",
+        "sources": ["是否到店自取", "is_store_pickup", "isStorePickup"]
+      },
+      {
+        "name": "product_info",
+        "type": "text",
+        "nullable": true,
+        "description": "下单商品明细信息",
+        "sources": ["商品信息", "product_info", "productInfo"]
+      },
+      {
+        "name": "promotion_info",
+        "type": "text",
+        "nullable": true,
+        "description": "订单参与活动明细",
+        "sources": ["活动信息", "promotion_info", "promotionInfo"]
+      },
+      {
+        "name": "delivery_type",
+        "type": "string",
+        "nullable": true,
+        "description": "配送方式类型",
+        "sources": ["配送类型", "delivery_type", "deliveryType"]
+      },
+      {
+        "name": "is_partial_refund",
+        "type": "string",
+        "nullable": true,
+        "description": "是否部分退款",
+        "sources": ["是否部分退款", "is_partial_refund", "isPartialRefund"]
+      },
+      {
+        "name": "is_full_refund",
+        "type": "string",
+        "nullable": true,
+        "description": "是否全额退款",
+        "sources": ["是否全额退款", "is_full_refund", "isFullRefund"]
+      },
+      {
+        "name": "errand_delivery_distance",
+        "type": "float",
+        "nullable": true,
+        "description": "跑腿配送距离（米/公里）",
+        "sources": ["跑腿配送距离", "errand_delivery_distance", "errandDeliveryDistance"]
+      },
+      {
+        "name": "errand_delivery_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "跑腿配送费（元）",
+        "sources": ["跑腿配送费", "errand_delivery_fee", "errandDeliveryFee"]
+      },
+      {
+        "name": "errand_tip",
+        "type": "float",
+        "nullable": true,
+        "description": "跑腿加小费（元）",
+        "sources": ["跑腿加小费", "errand_tip", "errandTip"]
+      },
+      {
+        "name": "order_paid",
+        "type": "float",
+        "nullable": true,
+        "description": "顾客订单实付金额（元）",
+        "sources": ["订单实付", "order_paid", "orderPaid"]
+      },
+      {
+        "name": "original_product_price",
+        "type": "float",
+        "nullable": true,
+        "description": "商品原价总额（元）",
+        "sources": ["商品原价", "original_product_price", "originalProductPrice"]
+      },
+      {
+        "name": "delivery_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "配送费（元）",
+        "sources": ["配送费", "delivery_fee", "deliveryFee"]
+      },
+      {
+        "name": "packaging_fee",
+        "type": "float",
+        "nullable": true,
+        "description": "包装费（元）",
+        "sources": ["包装费", "packaging_fee", "packagingFee"]
+      },
+      {
+        "name": "platform_and_merchant_subsidy",
+        "type": "float",
+        "nullable": true,
+        "description": "活动补贴（平台+商家，元）",
+        "sources": ["活动补贴(平台+商家)", "platform_and_merchant_subsidy", "platformAndMerchantSubsidy"]
+      },
+      {
+        "name": "merchant_promotion_expense",
+        "type": "float",
+        "nullable": true,
+        "description": "商家活动支出（元）",
+        "sources": ["商家活动支出", "merchant_promotion_expense", "merchantPromotionExpense"]
+      },
+      {
+        "name": "external_coupon_expense",
+        "type": "float",
+        "nullable": true,
+        "description": "神券-站外推广花费（元）",
+        "sources": ["神券-站外推广花费", "external_coupon_expense", "externalCouponExpense"]
+      },
+      {
+        "name": "is_merchant_responsible_cancellation",
+        "type": "string",
+        "nullable": true,
+        "description": "是否商责取消",
+        "sources": ["是否商责取消", "is_merchant_responsible_cancellation"]
+      },
+      {
+        "name": "merchant_responsible_cancellation_reason",
+        "type": "string",
+        "nullable": true,
+        "description": "商责取消原因",
+        "sources": ["商责取消原因", "merchant_responsible_cancellation_reason"]
+      },
+      {
+        "name": "is_delivery_delayed",
+        "type": "string",
+        "nullable": true,
+        "description": "是否配送延迟",
+        "sources": ["是否配送延迟", "is_delivery_delayed"]
+      },
+      {
+        "name": "is_valid_delivery_info_callback",
+        "type": "string",
+        "nullable": true,
+        "description": "是否有效配送信息回传",
+        "sources": ["是否有效配送信息回传", "is_valid_delivery_info_callback"]
+      },
+      {
+        "name": "invalid_delivery_info_callback_reason",
+        "type": "string",
+        "nullable": true,
+        "description": "配送信息回传无效原因",
+        "sources": ["配送信息回传无效原因", "invalid_delivery_info_callback_reason"]
+      },
+      {
+        "name": "is_fixed_price_flash_order",
+        "type": "string",
+        "nullable": true,
+        "description": "神抢手一口价商品订单标记",
+        "sources": ["神抢手一口价商品订单", "is_fixed_price_flash_order"]
+      },
+      {
+        "name": "is_external_coupon_order",
+        "type": "string",
+        "nullable": true,
+        "description": "神券-站外推广订单标记",
+        "sources": ["神券-站外推广订单", "is_external_coupon_order"]
+      },
+      {
+        "name": "is_coupon_order",
+        "type": "string",
+        "nullable": true,
+        "description": "神券订单标记",
+        "sources": ["神券订单", "is_coupon_order"]
+      },
+      {
+        "name": "is_pin_hao_fan_order",
+        "type": "string",
+        "nullable": true,
+        "description": "是否拼好饭订单",
+        "sources": ["是否拼好饭订单", "is_pin_hao_fan_order"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "waimai_order",
+    "fetch_mode": "export",
+    "save_to": "downloads/waimai_order_{{today}}_{{filename}}",
+    "mtgsig_placement": "header",
+    "export": {
+      "trigger_url": "{{waimai_order_url|https://waimaieapp.meituan.com/gw/bizdata/report/download?acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "trigger_method": "POST",
+      "trigger_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "Content-Type: application/json;charset=UTF-8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Origin: https://waimaieapp.meituan.com",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com",
+        "X-Requested-With: XMLHttpRequest"
+      ],
+      "trigger_data": "{\"beginDate\":\"{{begin_date|{{days_ago_compact:7}}}}\",\"endDate\":\"{{end_date|{{today_compact}}}}\",\"dateType\":\"1\",\"fields\":\"{{fields|22022,22023,22024,22025,22026,22027,22028,22029,22030,22031,22032,22033,32472,32473,32474,23021,23022,23023,23024,23025,23026,32499,24021,24022,24023,32137,32138,32495,32498,32500,32507,22021,4,2,3}}\",\"requestCode\":null,\"durationType\":0,\"aggreType\":0,\"acctId\":\"{{external_account_id|{{cookie:acctId}}}}\",\"wmPoiId\":\"-1\",\"poiType\":1,\"ignoreSetRouterProxy\":\"true\",\"wmPoiIds\":\"\"}",
+      "poll_url": "{{waimai_order_poll_url|https://waimaieapp.meituan.com/gw/bizdata/report/download/history?pageSize=20&pageNum=1&ignoreSetRouterProxy=true&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "poll_method": "GET",
+      "poll_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com"
+      ],
+      "poll_list_path": "data.list",
+      "file_id_path": "id",
+      "filename_path": "name",
+      "match_filename_prefix": "订单_全部门店_",
+      "time_path": "operTime",
+      "match_after_trigger": true,
+      "match_pick": "latest",
+      "status_path": "status",
+      "ready_values": ["2"],
+      "failed_values": ["-1", "3"],
+      "download_url_path": "url",
+      "poll_interval_ms": 2000,
+      "max_polls": 30
+    }
+  }
+}

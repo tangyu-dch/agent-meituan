@@ -1,0 +1,77 @@
+{
+  "dataset": "project",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝团购与商品项目列表，包含项目名称、售价、划线市场价与上架状态",
+  "schema": {
+    "table": "projects",
+    "key_fields": ["product_id"],
+    "columns": [
+      {
+        "name": "product_id",
+        "type": "string",
+        "nullable": false,
+        "description": "团购/商品项目 ID",
+        "sources": ["product_id", "productId", "dealId", "id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "project_name",
+        "type": "string",
+        "nullable": false,
+        "description": "项目/套餐名称",
+        "sources": ["project_name", "projectName", "productName", "title", "name"],
+        "default": ""
+      },
+      {
+        "name": "sale_price",
+        "type": "float",
+        "nullable": false,
+        "description": "团购/商品售卖价格（元）",
+        "sources": ["sale_price", "salePrice", "price"],
+        "default": "0"
+      },
+      {
+        "name": "market_price",
+        "type": "float",
+        "nullable": false,
+        "description": "划线参考市场价（元）",
+        "sources": ["market_price", "marketPrice", "originalPrice"],
+        "default": "0"
+      },
+      {
+        "name": "online_status",
+        "type": "int",
+        "nullable": false,
+        "description": "项目上下架/在线状态编码",
+        "sources": ["online_status", "onlineStatus", "status"],
+        "default": "0"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "project",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{project_url|https://ecom.meituan.com/gw/kdb/scpfour/GroupBuySearchService/queryProductListNew?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*",
+      "usertype: 1",
+      "logintype: Epassport",
+      "Content-Type: application/JSON",
+      "is-api-upgrade: 1",
+      "operatesystemsource: KDBPC",
+      "operatesystemsourcenew: 403"
+    ],
+    "data": "{\"paramDTO\":{\"user\":\"{{kdb_user|}}\",\"pageNo\":{{page}},\"pageSize\":{{page_size}},\"tabChange\":true,\"timeStamp\":{{now_ms}},\"auditStatus\":\"0\",\"channelTypeList\":[1],\"productTypeList\":[1],\"productSourceList\":[1,2],\"productNeedOptimize\":false,\"showProductModeType\":1}}",
+    "mtgsig_placement": "query",
+    "list_path": "data.data.productListDTOS",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 50,
+      "max_pages": 0,
+      "total_path": "data.data.total"
+    }
+  }
+}

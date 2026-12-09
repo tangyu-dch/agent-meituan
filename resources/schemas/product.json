@@ -1,0 +1,85 @@
+{
+  "dataset": "product",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团商品项目分页列表（queryProductListNew）；需要先从已登录浏览器态取到 sessionId / webVersion / user 三个上下文值",
+  "schema": {
+    "table": "products",
+    "key_fields": ["product_id"],
+    "columns": [
+      {
+        "name": "product_id",
+        "type": "string",
+        "nullable": false,
+        "description": "商品/团购项目 ID",
+        "sources": ["productId", "product_id", "id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "product_name",
+        "type": "string",
+        "nullable": false,
+        "description": "商品名称",
+        "sources": ["productName", "product_name", "name"],
+        "default": ""
+      },
+      {
+        "name": "sale_price",
+        "type": "float",
+        "nullable": true,
+        "description": "售价",
+        "sources": ["salePrice", "sale_price", "price"]
+      },
+      {
+        "name": "market_price",
+        "type": "float",
+        "nullable": true,
+        "description": "划线价",
+        "sources": ["marketPrice", "market_price", "originPrice"]
+      },
+      {
+        "name": "audit_status",
+        "type": "string",
+        "nullable": true,
+        "description": "审核状态",
+        "sources": ["auditStatus", "audit_status"]
+      },
+      {
+        "name": "online_status",
+        "type": "string",
+        "nullable": true,
+        "description": "上下架状态",
+        "sources": ["onlineStatus", "online_status", "status"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "product",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{product_url|https://ecom.meituan.com/gw/kdb/scpfour/GroupBuySearchService/queryProductListNew?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*",
+      "Content-Type: application/JSON",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/meishi/",
+      "is-api-upgrade: 1",
+      "logintype: Epassport",
+      "operatesystemsource: KDBPC",
+      "operatesystemsourcenew: 403",
+      "usertype: 1",
+      "sessionId: {{session_id}}",
+      "webVersion: {{web_version}}"
+    ],
+    "data": "{\"paramDTO\":{\"pageNo\":{{page}},\"pageSize\":{{page_size}},\"auditStatus\":\"0\",\"productSourceList\":[1,2],\"showProductModeType\":1,\"productTypeList\":[1],\"tabChange\":true,\"user\":{{user_json}},\"timeStamp\":{{now_ms}},\"productNeedOptimize\":false,\"channelTypeList\":[1]}}",
+    "mtgsig_placement": "query",
+    "list_path": "data.data.productList",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 20,
+      "max_pages": 0,
+      "total_path": "data.data.total"
+    }
+  }
+}

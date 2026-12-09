@@ -1,0 +1,596 @@
+openapi: 3.0.3
+info:
+  title: agent-meituan REST API
+  version: 0.1.0
+  description: >
+    Built-in HTTP/1.1 REST API and MCP gateway provided by
+    `agent-meituan serve`. Supports session checks/imports, visual manifest
+    preview & persistence, declarative sync/export execution, read-only DB
+    queries, file downloads, and webhook notification testing.
+servers:
+  - url: http://127.0.0.1:8787
+    description: Local agent-meituan serve instance
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token configured via `--token` or `AGENT_MEITUAN_API_TOKEN` (unless `--no-auth` is set).
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+    HealthResponse:
+      type: object
+      required: [ok, service, version, profile, backend, db_mode, download_dir, auth_required]
+      properties:
+        ok:
+          type: boolean
+        service:
+          type: string
+        version:
+          type: string
+        profile:
+          type: string
+        backend:
+          type: string
+        db_mode:
+          type: string
+        download_dir:
+          type: string
+        auth_required:
+          type: boolean
+    ProfileCheckRequest:
+      type: object
+      properties:
+        verify_url:
+          type: string
+        offline:
+          type: boolean
+        warn_before_hours:
+          type: integer
+          format: uint64
+    PreviewParseRequest:
+      type: object
+      required: [schema_name, schema, raw_payload]
+      properties:
+        schema_name:
+          type: string
+        schema:
+          type: object
+          additionalProperties: true
+        raw_payload:
+          type: string
+        list_path:
+          type: string
+        format:
+          type: string
+          enum: [auto, json, csv]
+        vars:
+          type: object
+          additionalProperties:
+            type: string
+        profile:
+          type: string
+        backend:
+          type: string
+          enum: [sqlite, postgres, mysql]
+    SyncRequest:
+      type: object
+      properties:
+        profile:
+          type: string
+        dataset:
+          type: string
+        datasets:
+          type: array
+          items:
+            type: string
+        channel:
+          type: string
+          description: Filter targets by business channel (kaidianbao / waimai)
+        manifest:
+          type: object
+          additionalProperties: true
+        url:
+          type: string
+        mtgsig:
+          type: string
+        mtgsig_placement:
+          type: string
+          enum: [header, query]
+        vars:
+          type: object
+          additionalProperties:
+            type: string
+        table:
+          type: string
+        list_path:
+          type: string
+        save_file:
+          type: string
+        download_only:
+          type: boolean
+        output:
+          type: string
+          enum: [csv, db]
+        backend:
+          type: string
+          enum: [sqlite, postgres, mysql, clickhouse, mongodb]
+        dsn:
+          type: string
+        first_page:
+          type: boolean
+        max_pages:
+          type: integer
+          format: uint32
+        page_size:
+          type: integer
+          format: uint32
+        allow_expired:
+          type: boolean
+        retries:
+          type: integer
+          format: uint32
+    DbSchemaRequest:
+      type: object
+      properties:
+        backend:
+          type: string
+          enum: [sqlite, postgres, mysql]
+        manifest:
+          type: object
+          additionalProperties: true
+    DbQueryRequest:
+      type: object
+      properties:
+        profile:
+          type: string
+        sql:
+          type: string
+        dataset:
+          type: string
+        limit:
+          type: integer
+          format: uint32
+    NotifyTestRequest:
+      type: object
+      required: [webhook_url]
+      properties:
+        channel:
+          type: string
+          enum: [wecom, dingtalk, feishu, webhook]
+        webhook_url:
+          type: string
+        secret:
+          type: string
+        mentioned_mobiles:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+paths:
+  /mcp:
+    post:
+      summary: MCP JSON-RPC 2.0 over Streamable HTTP
+      description: Reuses the stdio MCP tool registry. Requires the server Bearer token when authentication is enabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                type: object
+        '202':
+          description: Notification accepted without response body
+        '401':
+          description: Missing or invalid Bearer token
+  /:
+    get:
+      summary: Service discovery
+      security: []
+      responses:
+        '200':
+          description: Service endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/health:
+    get:
+      summary: Service health and runtime status
+      security: []
+      responses:
+        '200':
+          description: Health report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/v1/profiles:
+    get:
+      summary: List local saved session profiles
+      responses:
+        '200':
+          description: Profile list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/profiles/{name}/check:
+    post:
+      summary: Check local or online validity of a session profile
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileCheckRequest'
+      responses:
+        '200':
+          description: Check result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/profiles/{name}/import:
+    post:
+      summary: Import SessionData JSON for a profile
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Session imported
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid profile name or session JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/manifest/builtin:
+    get:
+      summary: Get built-in default manifest JSON
+      responses:
+        '200':
+          description: Built-in manifest
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/manifest/file:
+    get:
+      summary: Read manifest JSON file bound via --manifest
+      responses:
+        '200':
+          description: Bound manifest JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: No --manifest file configured or unreadable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Persist updated manifest JSON to --manifest file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Manifest saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid manifest or no --manifest path configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/manifest/preview-parse:
+    post:
+      summary: Dry-run parse JSON/CSV payload against a schema and generate SQL DDL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewParseRequest'
+      responses:
+        '200':
+          description: Parsed rows and DDL
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Parse or schema error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/sync:
+    post:
+      summary: Execute API/export sync, async polling, download, or DB ingestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncRequest'
+      responses:
+        '200':
+          description: Sync execution summary
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid parameters or target failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized or upstream session expired (`session_expired: true`)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /api/v1/db/status:
+    get:
+      summary: Inspect database tables and metadata
+      responses:
+        '200':
+          description: Database status
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/db/schema:
+    post:
+      summary: Preview SQL DDL statements for current or supplied manifest
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DbSchemaRequest'
+      responses:
+        '200':
+          description: Generated DDL statements
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid schema/backend
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/db/query:
+    post:
+      summary: Query stored records via SQL or dataset name
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DbQueryRequest'
+      responses:
+        '200':
+          description: Query result rows
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Query error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/downloads:
+    get:
+      summary: List exported files inside --download-dir
+      responses:
+        '200':
+          description: File list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/downloads/{name}:
+    get:
+      summary: Download a sanitized file from --download-dir
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Binary file stream
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid filename / path traversal rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: File not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/notify/test:
+    post:
+      summary: Send a test alert to WeCom / DingTalk / Feishu / Webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyTestRequest'
+      responses:
+        '200':
+          description: Notification delivery status
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: Invalid webhook configuration or delivery failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

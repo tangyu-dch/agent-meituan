@@ -1,0 +1,81 @@
+{
+  "dataset": "message",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝消息盒子列表，同步门店下线、资质预警与诚信分等通知消息",
+  "schema": {
+    "table": "messages",
+    "key_fields": ["message_id"],
+    "columns": [
+      {
+        "name": "message_id",
+        "type": "string",
+        "nullable": false,
+        "description": "消息唯一 ID",
+        "sources": ["messageId", "message_id", "id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "nullable": false,
+        "description": "消息标题",
+        "sources": ["title"],
+        "default": ""
+      },
+      {
+        "name": "content",
+        "type": "text",
+        "nullable": false,
+        "description": "消息正文/摘要内容",
+        "sources": ["content", "summary", "body"],
+        "default": ""
+      },
+      {
+        "name": "important",
+        "type": "bool",
+        "nullable": false,
+        "description": "是否重要消息",
+        "sources": ["important"],
+        "default": "false"
+      },
+      {
+        "name": "send_time",
+        "type": "string",
+        "nullable": true,
+        "description": "消息发送时间",
+        "sources": ["sendTime", "send_time", "createTime", "time"]
+      },
+      {
+        "name": "group_id",
+        "type": "int",
+        "nullable": true,
+        "description": "消息分组 ID",
+        "sources": ["messageGroupId", "groupId", "group_id"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "message",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{message_url|https://ecom.meituan.com/emis/gw/pc/msg/MessageDcService/queryMessageList?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Content-Type: application/json;charset=UTF-8",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/meishi/"
+    ],
+    "data": "{\"platform\":{{msg_platform|1}},\"messageGroupId\":{{message_group_id|0}},\"start\":{{cursor}},\"pageSize\":{{page_size}}}",
+    "mtgsig_placement": "header",
+    "list_path": "data.messageList",
+    "pagination": {
+      "mode": "cursor",
+      "initial_cursor": "0",
+      "page_size": 20,
+      "max_pages": 0,
+      "next_cursor_path": "data.nextStart",
+      "stop_when_true_path": "data.end"
+    }
+  }
+}

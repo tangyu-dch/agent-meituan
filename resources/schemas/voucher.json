@@ -1,0 +1,90 @@
+{
+  "dataset": "voucher",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝订单及团购券售卖与核销明细",
+  "schema": {
+    "table": "voucher_sales",
+    "key_fields": ["voucher_id"],
+    "columns": [
+      {
+        "name": "voucher_id",
+        "type": "string",
+        "nullable": false,
+        "description": "团购券/订单唯一标识",
+        "sources": ["voucher_id", "voucherId", "couponCode", "receiptId", "orderId", "couponId", "id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "verify_poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "核销门店 POI ID",
+        "sources": ["verify_poi_id", "verifyPoiId", "poiId", "poi_id"],
+        "default": ""
+      },
+      {
+        "name": "status",
+        "type": "int",
+        "nullable": false,
+        "description": "券/订单状态编码",
+        "sources": ["status", "voucherStatus"],
+        "default": "0"
+      },
+      {
+        "name": "buy_time",
+        "type": "string",
+        "nullable": true,
+        "description": "用户购买下单时间",
+        "sources": ["buy_time", "buyTime", "orderTime"]
+      },
+      {
+        "name": "sale_price",
+        "type": "float",
+        "nullable": false,
+        "description": "售卖金额（元）",
+        "sources": ["sale_price", "salePrice"],
+        "default": "0"
+      },
+      {
+        "name": "settle_price",
+        "type": "float",
+        "nullable": false,
+        "description": "商家结算金额（元）",
+        "sources": ["settle_price", "settlePrice"],
+        "default": "0"
+      },
+      {
+        "name": "refund_money",
+        "type": "float",
+        "nullable": false,
+        "description": "退款金额（元）",
+        "sources": ["refund_money", "refundMoney"],
+        "default": "0"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "voucher",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{voucher_url|https://ecom.meituan.com/emis/gw/ReceiptQueryOrderSaleService/getOrderSaleListInfoV2?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/2564/meishi/sales/details",
+      "Content-Type: application/JSON",
+      "x-requested-with: XMLHttpRequest"
+    ],
+    "data": "{\"request\":{\"limit\":{{page_size}},\"offset\":{{offset}},\"status\":{{voucher_status|0}},\"beginTime\":{{begin_time|{{days_ago_ts:7}}}},\"endTime\":{{end_time|{{today_end_ts}}}},\"orderId\":\"{{order_id|}}\",\"bizAcctId\":{{biz_acct_id|0}},\"filterType\":{{filter_type|null}}}}",
+    "mtgsig_placement": "query",
+    "list_path": "data.data.orderStatList",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 50,
+      "max_pages": 0,
+      "total_path": "data.data.orderCount"
+    }
+  }
+}

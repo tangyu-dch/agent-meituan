@@ -1,0 +1,61 @@
+{
+  "dataset": "store",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝门店列表，包含账号有权访问的门店基础信息与所属城市",
+  "schema": {
+    "table": "stores",
+    "key_fields": ["poi_id"],
+    "columns": [
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店 POI ID",
+        "sources": ["poi_id", "poiId", "id", "storeId"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "store_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店名称（含分店名）",
+        "sources": [
+          "store_name",
+          "display_name",
+          "displayName",
+          "branch_name",
+          "branchName",
+          "source_poi_name",
+          "poiName",
+          "name"
+        ],
+        "default": ""
+      },
+      {
+        "name": "city_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市名称",
+        "sources": ["city_name", "poi_city_name", "cityName", "city"],
+        "default": ""
+      },
+      {
+        "name": "status",
+        "type": "int",
+        "nullable": true,
+        "description": "门店营业/合作状态编码",
+        "sources": ["status", "openStatus", "poiStatus"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "store",
+    "fetch_mode": "api",
+    "method": "GET",
+    "url": "{{store_url|https://ecom.meituan.com/emis/gw/TPcPoiService/getPcPoiList?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": ["Accept: application/JSON"],
+    "mtgsig_placement": "header",
+    "list_path": "data.*.pois.*"
+  }
+}

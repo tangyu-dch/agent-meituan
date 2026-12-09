@@ -1,0 +1,27 @@
+[package]
+name = "meituan-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "agent-meituan"
+path = "src/main.rs"
+
+[features]
+default = ["login"]
+login = ["dep:meituan-login"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+meituan-client = { path = "../../crates/meituan-client" }
+meituan-login = { path = "../../crates/meituan-login", optional = true }
+meituan-session = { path = "../../crates/meituan-session" }
+meituan-signature = { path = "../../crates/meituan-signature" }
+meituan-storage = { path = "../../crates/meituan-storage" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+

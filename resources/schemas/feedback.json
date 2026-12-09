@@ -1,0 +1,90 @@
+{
+  "dataset": "feedback",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝美团侧门店评价列表，包含用户评价星级、内容与商家回复数",
+  "schema": {
+    "table": "feedbacks",
+    "key_fields": ["feedback_id"],
+    "columns": [
+      {
+        "name": "feedback_id",
+        "type": "string",
+        "nullable": false,
+        "description": "评价唯一 ID",
+        "sources": ["feedback_id", "feedbackId", "reviewId", "id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店 POI ID",
+        "sources": ["poi_id", "poiId"],
+        "default": ""
+      },
+      {
+        "name": "poi_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店名称",
+        "sources": ["poi_name", "poiName", "storeName"],
+        "default": ""
+      },
+      {
+        "name": "score",
+        "type": "float",
+        "nullable": false,
+        "description": "评价星级评分",
+        "sources": ["score", "star", "rating"],
+        "default": "0"
+      },
+      {
+        "name": "reply_count",
+        "type": "int",
+        "nullable": false,
+        "description": "商家回复次数",
+        "sources": ["reply_count", "replyCount"],
+        "default": "0"
+      },
+      {
+        "name": "add_time",
+        "type": "string",
+        "nullable": true,
+        "description": "用户评价发布时间",
+        "sources": ["add_time", "addTime", "feedbackTime", "createTime"]
+      },
+      {
+        "name": "content",
+        "type": "text",
+        "nullable": false,
+        "description": "用户评价正文内容",
+        "sources": ["content", "comment", "reviewContent"],
+        "default": ""
+      }
+    ]
+  },
+  "target": {
+    "dataset": "feedback",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{feedback_url|https://ecom.meituan.com/emis/gw/rpc/TFeedbackListNewService/queryMTFeedbackPCNew?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/emis/evaluation/poi",
+      "Content-Type: application/json"
+    ],
+    "data": "{\"poiId\":\"{{poi_id|}}\",\"pageNo\":{{page}},\"pageSize\":{{page_size}},\"startTime\":{{start_time|-1}},\"endTime\":{{end_time|-1}},\"starType\":\"{{star_type|全部}}\",\"timeType\":\"{{time_type|全部}}\",\"userType\":\"{{user_type|全部}}\",\"replyType\":\"{{reply_type|全部}}\",\"sourceType\":\"{{source_type|全部}}\"}",
+    "mtgsig_placement": "query",
+    "list_path": "data.data.feedbacks",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 50,
+      "max_pages": 0,
+      "has_more_path": "data.data.hasMore",
+      "total_path": "data.data.total"
+    }
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "dataset": "project_stores",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝项目关联适用门店列表，记录每个商品/团购项目上架的门店关系及地址",
+  "schema": {
+    "table": "project_stores",
+    "key_fields": ["product_id", "poi_id"],
+    "columns": [
+      {
+        "name": "product_id",
+        "type": "string",
+        "nullable": false,
+        "description": "团购/商品项目 ID",
+        "sources": ["productId", "product_id"],
+        "default": "{{product_id}}"
+      },
+      {
+        "name": "poi_id",
+        "type": "string",
+        "nullable": false,
+        "description": "关联门店长 POI ID",
+        "sources": ["longPoiId", "poiId", "poi_id"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "poi_name",
+        "type": "string",
+        "nullable": false,
+        "description": "关联门店名称",
+        "sources": ["name", "poiName", "poi_name"],
+        "default": ""
+      },
+      {
+        "name": "short_poi_id",
+        "type": "string",
+        "nullable": true,
+        "description": "门店短 ID",
+        "sources": ["poiId", "shortPoiId", "short_poi_id"]
+      },
+      {
+        "name": "city_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市名称",
+        "sources": ["cityName", "city_name"],
+        "default": ""
+      },
+      {
+        "name": "poi_full_address",
+        "type": "string",
+        "nullable": true,
+        "description": "门店详细地址",
+        "sources": ["poiFullAddress", "address", "poi_full_address"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "project_stores",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{project_stores_url|https://ecom.meituan.com/gw/kdbpc/scpfour/GroupBuyCommonService/getPoiInfosByProductId?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/",
+      "Content-Type: application/JSON",
+      "is-api-upgrade: 1",
+      "logintype: Epassport",
+      "operatesystemsource: KDBPC",
+      "operatesystemsourcenew: 403",
+      "usertype: 1"
+    ],
+    "data": "{\"paramDTO\":{\"pageNo\":{{page}},\"pageNum\":{{page_size}},\"productId\":{{product_id}}}}",
+    "mtgsig_placement": "query",
+    "list_path": "data.data.poiDtoList",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 20,
+      "max_pages": 0,
+      "total_path": "data.data.total"
+    }
+  }
+}

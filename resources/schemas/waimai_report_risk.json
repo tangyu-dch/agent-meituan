@@ -1,0 +1,42 @@
+{
+  "dataset": "waimai_report_risk",
+  "channel": "waimai",
+  "channel_label": "外卖",
+  "description": "美团外卖商家中心报表下载前风险预检状态，返回风险标记与请求风控编码",
+  "schema": {
+    "table": "waimai_report_risks",
+    "key_fields": ["request_code"],
+    "columns": [
+      {
+        "name": "request_code",
+        "type": "string",
+        "nullable": false,
+        "description": "平台风控校验请求编号",
+        "sources": ["requestCode", "request_code"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "is_risk",
+        "type": "int",
+        "nullable": false,
+        "description": "风险校验结果标记（0=通过，非0=触发风控）",
+        "sources": ["isRisk", "is_risk"],
+        "default": "-1"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "waimai_report_risk",
+    "fetch_mode": "api",
+    "method": "GET",
+    "url": "{{waimai_report_risk_url|https://waimaieapp.meituan.com/gw/bizdata/report/download/risk?acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&ignoreSetRouterProxy=true&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&poiType=1&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+      "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+      "M-TRACEID: {{trace_id}}",
+      "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com"
+    ],
+    "list_path": "data"
+  }
+}

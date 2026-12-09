@@ -1,0 +1,115 @@
+{
+  "dataset": "profit",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝财务利润汇总 V2，按自然日/门店统计订单消费、实付、服务费与退款",
+  "schema": {
+    "table": "profit_details",
+    "key_fields": ["report_date", "item_name"],
+    "columns": [
+      {
+        "name": "report_date",
+        "type": "string",
+        "nullable": false,
+        "description": "业务统计日期（YYYY-MM-DD）",
+        "sources": ["report_date", "reportDate", "date"],
+        "default": "{{today}}"
+      },
+      {
+        "name": "item_name",
+        "type": "string",
+        "nullable": false,
+        "description": "利润汇总项目/门店名称",
+        "sources": ["item_name", "itemName", "name"],
+        "default": "item-{{row_index}}"
+      },
+      {
+        "name": "order_count",
+        "type": "int",
+        "nullable": false,
+        "description": "订单总笔数",
+        "sources": ["order_count", "orderCount", "cnt", "details.0.cnt"],
+        "default": "0"
+      },
+      {
+        "name": "consume_count",
+        "type": "int",
+        "nullable": false,
+        "description": "核销/消费笔数",
+        "sources": ["consume_count", "consumeCount", "consumeCnt", "details.0.consumeCnt"],
+        "default": "0"
+      },
+      {
+        "name": "real_payed",
+        "type": "float",
+        "nullable": false,
+        "description": "顾客实际支付金额（元）",
+        "sources": ["real_payed", "realPayed", "details.0.realPayed"],
+        "default": "0"
+      },
+      {
+        "name": "due_amount",
+        "type": "float",
+        "nullable": false,
+        "description": "商家应得金额（元）",
+        "sources": ["due_amount", "dueAmount", "due", "details.0.due"],
+        "default": "0"
+      },
+      {
+        "name": "biz_cost",
+        "type": "float",
+        "nullable": false,
+        "description": "商家活动/营销成本（元）",
+        "sources": ["biz_cost", "bizCost", "details.0.bizCost"],
+        "default": "0"
+      },
+      {
+        "name": "service_fee",
+        "type": "float",
+        "nullable": false,
+        "description": "平台技术服务费（元）",
+        "sources": ["service_fee", "serviceFee", "service", "details.0.service"],
+        "default": "0"
+      },
+      {
+        "name": "refund_amount",
+        "type": "float",
+        "nullable": false,
+        "description": "退款金额（元）",
+        "sources": ["refund_amount", "refundAmount", "refund", "details.0.refund"],
+        "default": "0"
+      },
+      {
+        "name": "other_income",
+        "type": "float",
+        "nullable": false,
+        "description": "其它收入金额（元）",
+        "sources": ["other_income", "otherIncome", "details.0.otherIncome"],
+        "default": "0"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "profit",
+    "fetch_mode": "api",
+    "method": "POST",
+    "url": "{{profit_url|https://ecom.meituan.com/finance/gw/thrift/finance-portal/ProfitService/getSummaryProfit/V2?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*",
+      "Content-Type: application/JSON",
+      "front-source: pc-kaidianbao",
+      "is-api-upgrade: 1",
+      "newversionflag: true"
+    ],
+    "data": "{\"limit\":{{page_size}},\"offset\":{{offset}},\"bizType\":{{biz_type|1}},\"beginTime\":{{begin_time|{{days_ago_ts:7}}}},\"endTime\":{{end_time|{{today_end_ts}}}},\"summaryType\":{{summary_type|1}},\"needSplitCooperate\":true,\"needSplitAggPreferential\":true}",
+    "mtgsig_placement": "query",
+    "list_path": "data.summaryListDTO.items.*.details.*",
+    "pagination": {
+      "mode": "page",
+      "start_page": 1,
+      "page_size": 50,
+      "max_pages": 0,
+      "total_path": "data.summaryListDTO.total"
+    }
+  }
+}

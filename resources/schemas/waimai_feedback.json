@@ -1,0 +1,208 @@
+{
+  "dataset": "waimai_feedback",
+  "channel": "waimai",
+  "channel_label": "外卖",
+  "description": "美团外卖门店评价明细 CSV 导出与结构化解析，包含用户评分、配送满意度、评价内容与商家回复",
+  "schema": {
+    "table": "waimai_feedback_reports",
+    "key_fields": ["business_date", "store_external_id", "review_time", "user_name"],
+    "columns": [
+      {
+        "name": "business_date",
+        "type": "string",
+        "nullable": false,
+        "description": "业务统计日期",
+        "sources": ["日期", "business_date", "businessDate"],
+        "default": "{{today}}"
+      },
+      {
+        "name": "store_city",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市",
+        "sources": ["门店所在城市", "store_city", "storeCity"],
+        "default": ""
+      },
+      {
+        "name": "store_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店名称",
+        "sources": ["门店名称", "store_name", "storeName"],
+        "default": ""
+      },
+      {
+        "name": "store_external_id",
+        "type": "string",
+        "nullable": false,
+        "description": "外卖门店 ID",
+        "sources": ["门店id", "门店ID", "store_external_id", "storeExternalId"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "review_time",
+        "type": "string",
+        "nullable": true,
+        "description": "用户评价时间",
+        "sources": ["评价时间", "review_time", "reviewTime"]
+      },
+      {
+        "name": "overall_rating",
+        "type": "float",
+        "nullable": true,
+        "description": "总体评分",
+        "sources": ["总体评分", "overall_rating", "overallRating"]
+      },
+      {
+        "name": "taste_rating",
+        "type": "float",
+        "nullable": true,
+        "description": "口味评分",
+        "sources": ["口味评分", "taste_rating", "tasteRating"]
+      },
+      {
+        "name": "packaging_rating",
+        "type": "float",
+        "nullable": true,
+        "description": "包装评分",
+        "sources": ["包装评分", "packaging_rating", "packagingRating"]
+      },
+      {
+        "name": "delivery_satisfaction",
+        "type": "string",
+        "nullable": true,
+        "description": "配送满意度",
+        "sources": ["配送满意度", "delivery_satisfaction", "deliverySatisfaction"]
+      },
+      {
+        "name": "delivery_delay_duration",
+        "type": "float",
+        "nullable": true,
+        "description": "配送超时时长（分钟）",
+        "sources": ["配送超时时长", "delivery_delay_duration", "deliveryDelayDuration"]
+      },
+      {
+        "name": "review_content",
+        "type": "text",
+        "nullable": false,
+        "description": "用户评价正文内容",
+        "sources": ["评价内容", "review_content", "reviewContent"],
+        "default": ""
+      },
+      {
+        "name": "user_name",
+        "type": "string",
+        "nullable": false,
+        "description": "评价用户名称",
+        "sources": ["用户名称", "user_name", "userName"],
+        "default": ""
+      },
+      {
+        "name": "user_followup",
+        "type": "text",
+        "nullable": true,
+        "description": "用户追评内容",
+        "sources": ["用户追评", "user_followup", "userFollowup"]
+      },
+      {
+        "name": "system_keywords",
+        "type": "string",
+        "nullable": true,
+        "description": "系统提取关键词",
+        "sources": ["系统关键词", "system_keywords", "systemKeywords"]
+      },
+      {
+        "name": "order_details",
+        "type": "text",
+        "nullable": true,
+        "description": "评价关联订单商品详情",
+        "sources": ["订单详情", "order_details", "orderDetails"]
+      },
+      {
+        "name": "downvote_info",
+        "type": "string",
+        "nullable": true,
+        "description": "用户点踩标签信息",
+        "sources": ["点踩信息", "downvote_info", "downvoteInfo"]
+      },
+      {
+        "name": "upvote_info",
+        "type": "string",
+        "nullable": true,
+        "description": "用户点赞标签信息",
+        "sources": ["点赞信息", "upvote_info", "upvoteInfo"]
+      },
+      {
+        "name": "merchant_reply",
+        "type": "text",
+        "nullable": true,
+        "description": "商家回复内容",
+        "sources": ["商家回复", "merchant_reply", "merchantReply"]
+      },
+      {
+        "name": "review_appeal",
+        "type": "string",
+        "nullable": true,
+        "description": "评价申诉状态/记录",
+        "sources": ["评价申诉", "review_appeal", "reviewAppeal"]
+      },
+      {
+        "name": "product_rating",
+        "type": "float",
+        "nullable": true,
+        "description": "商品评分",
+        "sources": ["商品评分", "product_rating", "productRating"]
+      },
+      {
+        "name": "preliminary_disclaimer",
+        "type": "string",
+        "nullable": true,
+        "description": "前置免责标记或说明",
+        "sources": ["前置免责", "preliminary_disclaimer", "preliminaryDisclaimer"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "waimai_feedback",
+    "fetch_mode": "export",
+    "save_to": "downloads/waimai_feedback_{{today}}_{{filename}}",
+    "mtgsig_placement": "header",
+    "export": {
+      "trigger_url": "{{waimai_feedback_url|https://waimaieapp.meituan.com/gw/bizdata/report/download?acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "trigger_method": "POST",
+      "trigger_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "Content-Type: application/json;charset=UTF-8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Origin: https://waimaieapp.meituan.com",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com",
+        "X-Requested-With: XMLHttpRequest"
+      ],
+      "trigger_data": "{\"beginDate\":\"{{begin_date|{{days_ago_compact:7}}}}\",\"endDate\":\"{{end_date|{{today_compact}}}}\",\"dateType\":\"1\",\"fields\":\"{{fields|25001,25002,25003,25004,25005,25006,25007,25008,25009,25010,25011,25012,25013,25014,32315,32456,32483,2,3,4}}\",\"requestCode\":null,\"durationType\":0,\"aggreType\":0,\"acctId\":\"{{external_account_id|{{cookie:acctId}}}}\",\"wmPoiId\":\"-1\",\"poiType\":1,\"ignoreSetRouterProxy\":\"true\",\"wmPoiIds\":\"\"}",
+      "poll_url": "{{waimai_feedback_poll_url|https://waimaieapp.meituan.com/gw/bizdata/report/download/history?pageSize=20&pageNum=1&ignoreSetRouterProxy=true&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&token={{token|{{cookie:token}}}}&appType=3&deviceUUID={{device_uuid|{{cookie:device_uuid|}}}}&yodaReady={{yoda_ready}}&csecplatform={{csec_platform}}&csecversion={{csec_version}}}}",
+      "poll_method": "GET",
+      "poll_headers": [
+        "Accept: application/json, text/plain, */*",
+        "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
+        "M-APPKEY: fe_com.sankuai.waimaie.web.waimaieh5bizdata",
+        "M-TRACEID: {{trace_id}}",
+        "Referer: https://waimaieapp.meituan.com/bizdata_pc/report/download?_source=PC&token={{token|{{cookie:token}}}}&acctId={{external_account_id|{{cookie:acctId}}}}&wmPoiId=-1&region_id=&device_uuid={{device_uuid|{{cookie:device_uuid|}}}}&bsid={{bsid|{{cookie:bsid|}}}}&appType=3&fromPoiChange=false&userId=&topOrigin=https%253A%252F%252Fe.waimai.meituan.com"
+      ],
+      "poll_list_path": "data.list",
+      "file_id_path": "id",
+      "filename_path": "name",
+      "match_filename_prefix": "评价_全部门店_",
+      "time_path": "operTime",
+      "match_after_trigger": true,
+      "match_pick": "latest",
+      "status_path": "status",
+      "ready_values": ["2"],
+      "failed_values": ["-1", "3"],
+      "download_url_path": "url",
+      "poll_interval_ms": 2000,
+      "max_polls": 30
+    }
+  }
+}

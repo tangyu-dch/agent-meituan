@@ -1,0 +1,181 @@
+{
+  "dataset": "income",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝收益明细导出（异步提交下载任务并解析订单、券号、收益时间与结算分账金额）",
+  "schema": {
+    "table": "income_details",
+    "key_fields": ["order_no", "voucher_no"],
+    "columns": [
+      {
+        "name": "voucher_no",
+        "type": "string",
+        "nullable": false,
+        "description": "券号",
+        "sources": ["券号", "voucher_no", "voucherNo"],
+        "default": ""
+      },
+      {
+        "name": "order_no",
+        "type": "string",
+        "nullable": false,
+        "description": "订单号",
+        "sources": ["订单号", "order_no", "orderNo", "id", "serialNo"],
+        "default": "row-{{row_index}}"
+      },
+      {
+        "name": "income_time",
+        "type": "string",
+        "nullable": true,
+        "description": "收益时间",
+        "sources": ["收益时间", "income_time", "incomeTime", "payTime", "settleTime"]
+      },
+      {
+        "name": "order_time",
+        "type": "string",
+        "nullable": true,
+        "description": "下单时间",
+        "sources": ["下单时间", "order_time", "orderTime"]
+      },
+      {
+        "name": "consume_time",
+        "type": "string",
+        "nullable": true,
+        "description": "消费核销时间",
+        "sources": ["消费时间", "consume_time", "consumeTime"]
+      },
+      {
+        "name": "store_external_id",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店 ID",
+        "sources": ["美团门店ID", "store_external_id", "storeExternalId", "poiId", "poi_id"],
+        "default": ""
+      },
+      {
+        "name": "store_name",
+        "type": "string",
+        "nullable": false,
+        "description": "美团门店名称",
+        "sources": ["美团门店名称", "store_name", "storeName", "poiName"],
+        "default": ""
+      },
+      {
+        "name": "store_city",
+        "type": "string",
+        "nullable": false,
+        "description": "门店所在城市",
+        "sources": ["门店城市", "store_city", "storeCity", "cityName"],
+        "default": ""
+      },
+      {
+        "name": "project_external_id",
+        "type": "string",
+        "nullable": true,
+        "description": "项目 ID",
+        "sources": ["项目ID", "project_external_id", "projectExternalId", "dealId"]
+      },
+      {
+        "name": "project_name",
+        "type": "string",
+        "nullable": true,
+        "description": "项目名称",
+        "sources": ["项目名称", "project_name", "projectName", "dealTitle"]
+      },
+      {
+        "name": "transaction_type",
+        "type": "string",
+        "nullable": true,
+        "description": "流水类型",
+        "sources": ["流水类型", "transaction_type", "transactionType"]
+      },
+      {
+        "name": "customer_paid",
+        "type": "float",
+        "nullable": false,
+        "description": "顾客实际支付金额（元）",
+        "sources": ["顾客实际支付", "customer_paid", "customerPaid", "payAmount"],
+        "default": "0"
+      },
+      {
+        "name": "merchant_income",
+        "type": "float",
+        "nullable": false,
+        "description": "商家应得金额（元）",
+        "sources": ["商家应得", "merchant_income", "merchantIncome", "settleAmount"],
+        "default": "0"
+      },
+      {
+        "name": "service_fee",
+        "type": "float",
+        "nullable": false,
+        "description": "平台服务费实际扣除（元）",
+        "sources": ["服务费（平台实际扣除）", "service_fee", "serviceFee", "commission"],
+        "default": "0"
+      },
+      {
+        "name": "merchant_refund",
+        "type": "float",
+        "nullable": false,
+        "description": "商家承担退款金额（元）",
+        "sources": ["商家承担退款", "merchant_refund", "merchantRefund", "refundAmount"],
+        "default": "0"
+      },
+      {
+        "name": "settlement_status",
+        "type": "string",
+        "nullable": true,
+        "description": "结算状态",
+        "sources": ["结算状态", "settlement_status", "settlementStatus"]
+      },
+      {
+        "name": "payment_status",
+        "type": "string",
+        "nullable": true,
+        "description": "付款状态",
+        "sources": ["付款状态", "payment_status", "paymentStatus"]
+      }
+    ]
+  },
+  "target": {
+    "dataset": "income",
+    "fetch_mode": "export",
+    "download_only": true,
+    "save_to": "downloads/income_{{today}}_{{filename}}",
+    "mtgsig_placement": "query",
+    "export": {
+      "trigger_url": "{{income_url|https://ecom.meituan.com/finance/gw/thrift/finance-portal/DownloadService/submitDownloadTask?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+      "trigger_method": "POST",
+      "trigger_headers": [
+        "Accept: application/JSON, text/plain, */*",
+        "Origin: https://ecom.meituan.com",
+        "Referer: https://ecom.meituan.com/finance-kdb/profit/home",
+        "Content-Type: application/JSON",
+        "front-source: pc-kaidianbao",
+        "is-api-upgrade: 1",
+        "newversionflag: true"
+      ],
+      "trigger_data": "{\"bizType\":{{biz_type|1}},\"beginTime\":{{begin_time|{{days_ago_ts:7}}}},\"endTime\":{{end_time|{{today_end_ts}}}},\"downloadTaskType\":{{download_task_type|0}}}",
+      "task_id_path": "data.message",
+      "poll_url": "{{income_poll_url|https://ecom.meituan.com/finance/gw/thrift/finance-portal/DownloadService/getDownloadTaskRecords?yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+      "poll_method": "POST",
+      "poll_headers": [
+        "Accept: application/JSON",
+        "Origin: https://ecom.meituan.com",
+        "Referer: https://ecom.meituan.com/2564/finance/download-offline/index.html",
+        "Content-Type: application/JSON"
+      ],
+      "poll_data": "{\"limit\":20,\"offset\":1}",
+      "poll_list_path": "data.data.downloadTaskItemDTOList",
+      "match_field": "taskId",
+      "match_value": "{{task_id}}",
+      "filename_path": "fileName",
+      "status_path": "downloadStatus",
+      "ready_values": ["3", "2", "SUCCESS", "DONE"],
+      "failed_values": ["-1", "FAILED"],
+      "download_url_path": "downloadUrl",
+      "poll_interval_ms": 2000,
+      "max_polls": 30
+    }
+  }
+}

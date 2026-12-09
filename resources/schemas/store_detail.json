@@ -1,0 +1,76 @@
+{
+  "dataset": "store_detail",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "美团经营宝门店详情，包含品牌名、分店名及美团/大众点评映射门店 ID",
+  "schema": {
+    "table": "store_details",
+    "key_fields": ["shop_id"],
+    "columns": [
+      {
+        "name": "shop_id",
+        "type": "string",
+        "nullable": false,
+        "description": "门店 Shop ID（对应门店列表 poiId）",
+        "sources": ["shopId", "shop_id", "poiId"],
+        "default": "{{shop_id|row-{{row_index}}}}"
+      },
+      {
+        "name": "brand_name",
+        "type": "string",
+        "nullable": false,
+        "description": "门店主品牌名称",
+        "sources": ["shopName", "brandName", "brand_name"],
+        "default": ""
+      },
+      {
+        "name": "branch_name",
+        "type": "string",
+        "nullable": false,
+        "description": "分店名称",
+        "sources": ["branchName", "branch_name"],
+        "default": ""
+      },
+      {
+        "name": "dp_shop_id",
+        "type": "string",
+        "nullable": true,
+        "description": "大众点评侧门店 ID",
+        "sources": ["dpShopId", "dp_shop_id"]
+      },
+      {
+        "name": "mt_shop_id",
+        "type": "string",
+        "nullable": true,
+        "description": "美团侧门店 ID",
+        "sources": ["mtShopId", "mt_shop_id"]
+      },
+      {
+        "name": "dp_city_id",
+        "type": "string",
+        "nullable": true,
+        "description": "大众点评城市 ID",
+        "sources": ["dpCityId", "dp_city_id"]
+      },
+      {
+        "name": "dp_city_name",
+        "type": "string",
+        "nullable": false,
+        "description": "大众点评城市名称",
+        "sources": ["dpCityName", "dp_city_name"],
+        "default": ""
+      }
+    ]
+  },
+  "target": {
+    "dataset": "store_detail",
+    "fetch_mode": "api",
+    "method": "GET",
+    "url": "{{store_detail_url|https://ecom.meituan.com/poi/merchant/mtecompc/shop/report/info?shopId={{shop_id}}&source={{source|dp}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/JSON, text/plain, */*"
+    ],
+    "mtgsig_placement": "query",
+    "list_path": "data"
+  }
+}

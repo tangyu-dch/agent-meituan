@@ -1,0 +1,66 @@
+{
+  "dataset": "feedback_reply",
+  "channel": "kaidianbao",
+  "channel_label": "经营宝",
+  "description": "商家回复美团门店评价（写操作，默认 dry-run，需 --confirm 才会真正提交）",
+  "schema": {
+    "table": "feedback_replies",
+    "key_fields": ["feedback_id"],
+    "columns": [
+      {
+        "name": "feedback_id",
+        "type": "string",
+        "nullable": false,
+        "description": "被回复的美团评价 ID",
+        "sources": ["feedback_id"],
+        "default": "{{feedback_id}}"
+      },
+      {
+        "name": "content",
+        "type": "text",
+        "nullable": false,
+        "description": "本次提交的回复正文",
+        "sources": ["content"],
+        "default": "{{content}}"
+      },
+      {
+        "name": "upstream_reply_id",
+        "type": "string",
+        "nullable": true,
+        "description": "上游返回的回复 ID（成功后才有值）",
+        "sources": ["upstream_reply_id", "replyId", "id"]
+      },
+      {
+        "name": "dry_run",
+        "type": "bool",
+        "nullable": false,
+        "description": "是否为演练（未真正发送）",
+        "sources": ["dry_run"],
+        "default": "false"
+      },
+      {
+        "name": "sent_at",
+        "type": "string",
+        "nullable": true,
+        "description": "提交时间（本地时间）",
+        "sources": ["sent_at"],
+        "default": "{{now_ms}}"
+      }
+    ]
+  },
+  "target": {
+    "dataset": "feedback_reply",
+    "fetch_mode": "api",
+    "write": true,
+    "method": "POST",
+    "url": "{{feedback_reply_url|https://ecom.meituan.com/emis/gw/rpc/TFeedbackListNewService/followReplyPCNew?_tm={{now_ms}}&yodaReady={{yoda_ready}}&csecversion={{csec_version}}&csecplatform={{csec_platform}}}}",
+    "headers": [
+      "Accept: application/json, text/plain, */*",
+      "Origin: https://ecom.meituan.com",
+      "Referer: https://ecom.meituan.com/emis/evaluation/poi",
+      "Content-Type: application/json"
+    ],
+    "data": "{\"content\":\"{{content}}\",\"platform\":{{reply_platform|0}},\"feedbackId\":\"{{feedback_id}}\"}",
+    "mtgsig_placement": "query"
+  }
+}
