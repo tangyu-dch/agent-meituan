@@ -1,0 +1,15 @@
+name: probe-macos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: probe-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-latest, ubuntu-latest]
+    steps:
+      - run: uname -a
