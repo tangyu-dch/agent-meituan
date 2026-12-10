@@ -20,9 +20,9 @@
   <a href="https://github.com/tangyu-dch/agent-meituan/releases/latest"><b>⬇ 下载最新发布包（Windows x64，双击 install.cmd 即装）</b></a>
 </p>
 
-美团经营宝 / 美团外卖的**开店数据管家**：一次人工登录，就能把门店、营业、评价、团购、财务、外卖等数据批量抓下来，落成 CSV 或数据库，并直接做只读分析、出报表。给店长、运营、财务用，也可以交给豆包等 AI 助手自动操作。
+美团经营宝 / 美团外卖的**开店数据管家**：一次人工登录，就能把门店、营业、评价、团购、财务、外卖等数据批量抓下来，落成 CSV 或数据库，并直接做只读分析、出报表。给店长、运营、财务用，也可以交给豆包、WorkBuddy、千问、Codex、Claude Code 等 AI 客户端自动操作。
 
-- **不用懂技术**：解压一个 zip、双击一次 `install.cmd`，CLI 和豆包技能一起装好。
+- **不用懂技术**：解压一个 zip、双击一次 `install.cmd`，CLI 和 Skill 一起装好，检测到的 AI 客户端全部注册。
 - **不用手工抄后台**：23 类数据集一条命令抓完，翻页、去重、对账都由工具处理。
 - **不会"假成功"**：抓完自动对账，上游总数与实抓行数对不上会明确告警；签名缺失直接报错，绝不静默发未签名请求。
 - **多店多账号**：按账号 Profile 隔离，25 家店批量跑，中断可续传。
@@ -169,7 +169,7 @@ sequenceDiagram
 
 ## 编译与安装
 
-### 0. 一键安装（CLI + 豆包 Skill 同一个包）
+### 0. 一键安装（CLI + Skill 同一个包，多客户端）
 
 原先「编译 CLI」和「导入 Skill」是两件独立的事，对非开发用户不友好。现在把两者打进**同一个 zip**，接收方解压后双击一次即装完，不需要 Rust、Node.js 或任何命令知识。
 
@@ -183,7 +183,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1
 包内结构（zip 根目录扁平，不套文件夹）：
 
 ```
-SKILL.md                  豆包技能定义（位于根目录，因此该 zip 也可被豆包客户端直接导入）
+SKILL.md                  技能定义（位于根目录，因此该 zip 也可在各客户端的「上传/导入技能」里直接使用）
 install.cmd               双击入口
 install.ps1               安装逻辑
 bin\agent-meituan.exe     已编译 CLI，接收方无需工具链
@@ -204,7 +204,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 1. 准备二进制：源码仓库内检测到 `cargo` 就执行 `cargo build --release -p meituan-cli`；发布包内直接使用 `bin\agent-meituan.exe`
 2. 安装 CLI：复制到 `%USERPROFILE%\.local\bin`，缺失时补进用户 PATH，并写入 `AGENT_MEITUAN_CLI`
-3. 安装 Skill：源码仓库取 `.agents\skills\meituan-ops\SKILL.md`，发布包取根目录 `SKILL.md`，统一复制到 `%USERPROFILE%\Doubao\skills\meituan-ops`
+3. 安装 Skill：执行 `agent-meituan skill install --client all`，把 `SKILL.md` + 规则库 + 抓取配置装进**所有检测到的 AI 客户端**（豆包、WorkBuddy / CodeBuddy、Qwen Code、千问办公、Codex、Claude Code、通用 `~/.agents/skills`），目标目录见 `resources\skill-clients.json`
 4. 自检：执行 `--version` 与 `auth list`，报告版本和账号 Profile 状态
 
 同一个 `install.ps1` 靠是否存在 `Cargo.toml` 自动区分「源码仓库模式」与「发布包模式」，因此仓库内和 zip 内都不需要改脚本。脚本可重复执行（覆盖升级）。常用参数：
@@ -213,13 +213,14 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 | :--- | :--- |
 | `-SkipBuild` | 不编译，直接安装已有产物 |
 | `-InstallDir <PATH>` | 自定义 CLI 安装目录 |
-| `-SkillDir <PATH>` | 自定义豆包技能根目录（默认自动探测 `Doubao\skills` / `.doubao\skills`） |
+| `-Clients <id,...>` | 只装到指定客户端，或 `all`（默认，所有检测到的客户端）；`agent-meituan skill list` 可查 id 与状态 |
+| `-SkillDir <PATH>` | 额外的自定义技能根目录（可重复），用于注册表里没有的客户端 |
 | `-NoSkill` | 只装 CLI |
 | `-NoPath` | 不改动 PATH |
 | `-Headless` | 编译 Linux 无头版（`--no-default-features`） |
 | `-Uninstall` | 删除已安装的 CLI、Skill 目录与 `AGENT_MEITUAN_CLI` |
 
-装完需重启豆包客户端（Skill 与新环境变量在进程启动时读取），首次使用仍需人工登录。若签名或会话异常，退出码 `2` 表示需回桌面端重登。
+装完需重启正在使用的 AI 客户端（Skill 与新环境变量在进程启动时读取），首次使用仍需人工登录。若签名或会话异常，退出码 `2` 表示需回桌面端重登。
 
 ### 多平台发布（macOS / Linux）
 
@@ -294,15 +295,35 @@ lipo -create target/aarch64-apple-darwin/release/agent-meituan \
 - **macOS Gatekeeper**：从网上下载的未签名二进制会被拦。首次运行若提示"无法验证开发者"，执行 `xattr -d com.apple.quarantine ./bin/agent-meituan`；要对外分发建议做 codesign + notarize。
 - **Linux 服务器**：无桌面环境时不要装 `login` feature（发布包默认已是 `--no-default-features`），登录在你自己电脑上完成，再 `agent-meituan auth export` → 拷贝 → `auth import` 到服务器。
 
-### 在豆包里装上这个技能（给使用者看的分步说明）
+### 在各家 AI 客户端里装上这个技能（给使用者看的分步说明）
 
-1. **拿到发布包**：`agent-meituan-<版本>-windows-x64.zip`，解压到任意目录（路径别太深，别在压缩包里直接双击）。
-2. **装 CLI**：双击 `install.cmd`。看到 `安装完成` 与 `Skill 就位` 两行即成功，窗口里有 `[OK]` 都是正常。
-3. **装技能**：发布包根目录自带 `SKILL.md`，安装脚本第 3 步已经把它复制到 `C:\Users\<你>\Doubao\skills\meituan-ops`。
-   - 如果你习惯手动导入：打开豆包 → 技能/插件 → 导入技能 → 选择 zip 里的 `SKILL.md`；或直接用整个 zip（`SKILL.md` 在根目录，可被客户端识别）。
-4. **重启豆包**：完全退出（托盘也退出）再打开，技能与新环境变量才会生效。
+1. **拿到发布包**：`agent-meituan-<版本>-<平台>.zip|tar.gz`，解压到任意目录（路径别太深，别在压缩包里直接双击）。
+2. **装 CLI**：Windows 双击 `install.cmd`；macOS / Linux 执行 `chmod +x install.sh && ./install.sh`。看到 `安装完成` 即成功。
+3. **装技能**：安装脚本第 3 步会跑 `agent-meituan skill install --client all`，把 `SKILL.md` + 规则库 + 抓取配置装进**所有检测到的客户端**。装到哪儿、装了没有，用一条命令看清：
+
+   ```powershell
+   agent-meituan skill list          # 列出客户端、目标目录、是否已安装
+   agent-meituan skill install --client workbuddy   # 只装某一个（id 逗号分隔）
+   agent-meituan skill install --dir D:\my-skills   # 注册表外的客户端，指定目录
+   ```
+
+   | 客户端 | 用户级技能目录 |
+   | :--- | :--- |
+   | 豆包桌面端 | `~/Doubao/skills`、`~/.doubao/skills` |
+   | WorkBuddy / CodeBuddy | `~/.codebuddy/skills` |
+   | Qwen Code（通义千问 CLI） | `~/.qwen/skills` |
+   | 千问办公 | `~/.qwenworkcn/skills` |
+   | OpenAI Codex CLI | `~/.codex/skills`（需在 `config.toml` 的 `[skills]` 里开启） |
+   | Claude Code | `~/.claude/skills` |
+   | 通用 Agent Skills 标准 | `~/.agents/skills`（Codex、Qwen Code 等都会读） |
+
+   这张表就是 `resources/skill-clients.json`，新增客户端只需加一条，不用改代码。
+   WorkBuddy 桌面版、千问办公这类只有「上传技能」入口的，用 `scripts\package-release.ps1 -SkillOnly` 打出的 `meituan-ops-skill.zip` 直接上传即可（zip 根目录就是 `SKILL.md`）。
+4. **重启客户端**：完全退出（托盘也退出）再打开，技能与新环境变量才会生效。
 5. **先登录一次**：`agent-meituan login --platform kaidianbao`，在弹出的窗口里自己完成手机号、验证码、滑块和选店 —— 这一步只能人工做。
-6. **验证**：`agent-meituan --json auth check --warn-before 24`，看到有效即可。之后在豆包里直接说需求，例如「看一下小十字店本周的差评」。
+6. **验证**：`agent-meituan --json auth check --warn-before 24`，看到有效即可。之后在客户端里直接说需求，例如「看一下小十字店本周的差评」。
+
+> 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的这台电脑**上使用桌面端客户端。
 
 > 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的这台电脑**上使用豆包桌面端。
 
@@ -1035,7 +1056,7 @@ agent-meituan jobs resume <返回的ID>
 
 ### 豆包 Skill 直接调用 CLI
 
-豆包的 Skill 也可以通过本机命令行使用本项目，无需 MCP。推荐直接分发单个发布包（见上文「0. 一键安装」）：`scripts\package-release.ps1` 产出的 zip 里既有 CLI 二进制也有 `SKILL.md`，接收方双击 `install.cmd` 即完成两者安装。
+豆包的 Skill 也可以通过本机命令行使用本项目，无需 MCP。推荐直接分发单个发布包（见上文「0. 一键安装」）：`scripts\package-release.ps1` 产出的 zip 里既有 CLI 二进制也有 `SKILL.md`，接收方双击 `install.cmd` 即完成两者安装，并自动注册到所有检测到的客户端。
 
 由于 `SKILL.md` 位于 zip 根目录，同一个包也能在豆包客户端按「导入 Skill」直接上传，无需再单独打一个技能包。确实只需要技能文件时，用 `scripts\package-release.ps1 -SkillOnly` 生成 `artifacts\meituan-ops-skill.zip`（旧的 `package-doubao-skill.ps1` 已改为转发到该命令）。该路径要求豆包运行环境具有本地命令执行能力，并能找到 `agent-meituan.exe`；普通云端对话不能直接操作用户电脑上的 CLI。Skill 会依次检查登录、发现数据集、同步和只读查询。MCP 是另一种接入选择。
 
@@ -1118,3 +1139,4 @@ cargo test -p meituan-cli --no-default-features --target-dir target/headless --t
 # 代码静态检查
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+

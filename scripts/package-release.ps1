@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    打包单个分发包：CLI 二进制 + 豆包 Skill + 安装脚本，输出一个 zip。
+    打包单个分发包：CLI 二进制 + Skill + 安装脚本，输出一个 zip。
 
 .DESCRIPTION
     生成 artifacts\agent-meituan-<version>-windows-x64.zip，解压后目录结构：
 
-        SKILL.md                  豆包技能定义（也在 zip 根，故该包本身可被豆包直接导入）
+        SKILL.md                  技能定义（也在 zip 根，故该包本身可直接在各客户端「上传/导入技能」里使用）
         resources\schemas\*.json  全部 22 个抓取配置与解析规则 JSON（供 AI 理解抓取方式与 CLI 加载）
         install.cmd               双击入口
         install.ps1               安装逻辑
@@ -13,7 +13,7 @@
         README.txt                使用说明
 
     install.ps1 会自行识别"发布包模式"（无 Cargo.toml 时），直接安装内置二进制并把根目录的
-    SKILL.md 注册到豆包技能目录。
+    SKILL.md 注册到所有检测到的 AI 客户端技能目录。
 
 .PARAMETER OutputDir
     zip 输出目录，默认 artifacts。
@@ -22,7 +22,7 @@
     不重新编译，直接使用 target\release 下已有产物。
 
 .PARAMETER SkillOnly
-    只打包 SKILL.md（供豆包客户端手动导入技能用），输出 artifacts\meituan-ops-skill.zip。
+    只打包 SKILL.md 与规则库（供任意客户端「上传技能」入口使用），输出 artifacts\meituan-ops-skill.zip。
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1
@@ -46,6 +46,7 @@ $skillSource = Join-Path $repo '.agents\skills\meituan-ops\SKILL.md'
 $schemasSource = Join-Path $repo 'resources\schemas'
 $rulesFile = Join-Path $repo 'resources\rules.json'
 $rulesExample = Join-Path $repo 'resources\rules.local.example.json'
+$skillClients = Join-Path $repo 'resources\skill-clients.json'
 if (-not (Test-Path -LiteralPath $rulesFile -PathType Leaf)) { throw "规则库缺失：$rulesFile" }
 $installPs1 = Join-Path $PSScriptRoot 'install.ps1'
 $installCmd = Join-Path $PSScriptRoot 'install.cmd'
@@ -124,6 +125,7 @@ Copy-Item -LiteralPath $skillSource -Destination (Join-Path $staging 'SKILL.md')
 Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $stagingSchemas -Force
 Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $staging 'resources\rules.json') -Force
 if (Test-Path -LiteralPath $rulesExample) { Copy-Item -LiteralPath $rulesExample -Destination (Join-Path $staging 'resources\rules.local.example.json') -Force }
+if (Test-Path -LiteralPath $skillClients) { Copy-Item -LiteralPath $skillClients -Destination (Join-Path $staging 'resources\skill-clients.json') -Force }
 Copy-Item -LiteralPath $installPs1 -Destination (Join-Path $staging 'install.ps1') -Force
 Copy-Item -LiteralPath $installCmd -Destination (Join-Path $staging 'install.cmd') -Force
 
@@ -139,7 +141,7 @@ $readme = @"
 agent-meituan 一键安装包
 版本: $version
 平台: $platform
-内含: CLI 可执行文件（bin\$exeName，已内置 mtgsig 加签能力）+ 豆包 Skill（SKILL.md）+ 23 类抓取配置 JSON（resources\schemas\*.json）
+内含: CLI 可执行文件（bin\$exeName，已内置 mtgsig 加签能力）+ Skill（SKILL.md）+ 23 类抓取配置 JSON（resources\schemas\*.json）
 
 一、安装（二选一）
 1. 双击 install.cmd，按窗口提示完成安装
@@ -154,13 +156,13 @@ agent-meituan 一键安装包
 本包已含编译好的二进制，无需安装 Rust 或 Node.js。
 
 二、安装之后
-1. 重启豆包客户端，Skill 与新环境变量才会被加载
+1. 重启你正在用的 AI 客户端，Skill 与新环境变量才会被加载
 2. 首次使用需人工登录（短信、滑块、选店由本人操作）:
    agent-meituan login --platform kaidianbao
    或 agent-meituan login --platform waimai
 3. 检查会话:
    agent-meituan --json auth check --warn-before 24
-4. 在豆包里直接说需求即可，例如：
+4. 在 AI 客户端里直接说需求即可，例如：
    「看一下我有哪些门店」
    「本周的差评有哪些」
    「拉最近 7 天订单，做营业分析」
@@ -174,7 +176,7 @@ agent-meituan 一键安装包
 
 四、安装参数
   -InstallDir <PATH>   CLI 安装目录，默认 %USERPROFILE%\.local\bin
-  -SkillDir <PATH>     豆包技能根目录，默认 %USERPROFILE%\Doubao\skills
+  -Clients <id,...>    只装指定客户端，默认 all（所有检测到的）
   -NoSkill             只装 CLI，不装 Skill
   -NoPath              不改动 PATH
   -Uninstall           卸载已安装的 CLI、Skill 与环境变量
@@ -183,7 +185,7 @@ agent-meituan 一键安装包
   - 本包已内置 mtgsig 加签能力，按账号授权使用；请勿转售或二次分发
   - 未授权/缺加签模块的构建会直接报错拦截，不会发送未签名请求（避免"看似成功、数据不全"）
   - 若杀毒软件拦截，请对 bin\$exeName 放行后再运行安装脚本
-  - 该 zip 根目录含 SKILL.md，也可在豆包客户端中按"导入 Skill"直接上传
+  - 该 zip 根目录含 SKILL.md，也可在各客户端按"导入/上传技能"直接上传
   - 许可：程序主体 MIT（LICENSE）；加签模块商业授权（LICENSE-COMMERCIAL.md）；第三方组件见 NOTICE
 "@
 
@@ -205,3 +207,5 @@ Write-Host "包内结构：" -ForegroundColor DarkGray
 Get-ChildItem -LiteralPath $staging -Recurse -File |
     ForEach-Object { "  " + $_.FullName.Substring($staging.Length + 1) + "  ($([math]::Round($_.Length / 1MB, 2)) MB)" }
 Write-Output $archive
+
+

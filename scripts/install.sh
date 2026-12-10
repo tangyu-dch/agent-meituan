@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # agent-meituan 一键安装（macOS / Linux）
-#   ./install.sh                 安装 CLI + 豆包 Skill（若目录存在）
+#   ./install.sh                 安装 CLI + Skill 到检测到的 AI 客户端
 #   ./install.sh --no-skill      只装 CLI
 #   ./install.sh --uninstall     卸载
 #   PREFIX=~/.local ./install.sh 自定义安装前缀
@@ -8,13 +8,14 @@ set -eu
 
 PREFIX="${PREFIX:-$HOME/.local}"
 BIN_DIR="$PREFIX/bin"
-SKILL_DIR="${SKILL_DIR:-$HOME/Doubao/skills/meituan-ops}"
+CLIENTS="${CLIENTS:-all}"
 INSTALL_SKILL=1
 UNINSTALL=0
 
 for arg in "$@"; do
   case "$arg" in
     --no-skill) INSTALL_SKILL=0 ;;
+    --clients=*) CLIENTS="${arg#*=}" ;;
     --uninstall) UNINSTALL=1 ;;
     --prefix=*) PREFIX="${arg#*=}"; BIN_DIR="$PREFIX/bin" ;;
     -h|--help)
@@ -31,8 +32,8 @@ if [ "$UNINSTALL" = "1" ]; then
   say "==> 卸载"
   rm -f "$BIN_DIR/agent-meituan"
   [ -d "$BIN_DIR/resources/schemas" ] && rm -rf "$BIN_DIR/resources"
-  [ -d "$SKILL_DIR" ] && rm -rf "$SKILL_DIR"
-  ok "已移除 $BIN_DIR/agent-meituan、$BIN_DIR/resources 与 $SKILL_DIR"
+  [ -f "$BIN_DIR/agent-meituan" ] && "$BIN_DIR/agent-meituan" skill uninstall --client all >/dev/null 2>&1 || true
+  ok "已移除 $BIN_DIR/agent-meituan、$BIN_DIR/resources 与各客户端技能目录"
   say "提示：如需清除登录态，请手动删除 ~/.config/agent-meituan（Linux）或 ~/Library/Application Support/agent-meituan（macOS）"
   exit 0
 fi
@@ -46,7 +47,7 @@ say " agent-meituan 一键安装（macOS / Linux）"
 say "=================================================="
 say " 系统架构：$OS / $ARCH"
 say " CLI 安装到：$BIN_DIR"
-say " Skill 安装到：$SKILL_DIR"
+say " Skill 客户端：$CLIENTS（agent-meituan skill list 查看明细）"
 
 # 步骤 1/4：定位二进制
 say ""
@@ -103,28 +104,28 @@ if [ -n "$RULES_SRC" ]; then
   cp -f "$RULES_SRC" "$BIN_DIR/resources/rules.json"
   RULES_DIR="$(dirname "$RULES_SRC")"
   [ -f "$RULES_DIR/rules.local.example.json" ] && cp -f "$RULES_DIR/rules.local.example.json" "$BIN_DIR/resources/rules.local.example.json" 2>/dev/null || true
+  [ -f "$RULES_DIR/skill-clients.json" ] && cp -f "$RULES_DIR/skill-clients.json" "$BIN_DIR/resources/skill-clients.json" 2>/dev/null || true
   ok "已复制规则库到 $BIN_DIR/resources/rules.json"
 else
   warn "未找到 resources/rules.json，rules 子命令不可用"
 fi
 
-# 步骤 3/4：安装豆包 Skill
+# 步骤 3/4：安装 Skill（目标目录由 resources/skill-clients.json 决定）
 say ""
-say "==> 步骤 3/4 安装豆包 Skill"
+say "==> 步骤 3/4 安装 Skill"
 if [ "$INSTALL_SKILL" = "1" ]; then
-  SKILL_SRC=""
-  for candidate in "$SELF_DIR/SKILL.md" "$SELF_DIR/.agents/skills/meituan-ops/SKILL.md"; do
-    if [ -f "$candidate" ]; then SKILL_SRC="$candidate"; break; fi
-  done
-  if [ -n "$SKILL_SRC" ]; then
-    mkdir -p "$SKILL_DIR"
-    cp -f "$SKILL_SRC" "$SKILL_DIR/SKILL.md"
-    [ -n "$SCHEMA_SRC" ] && cp -Rf "$SCHEMA_SRC" "$SKILL_DIR/resources" 2>/dev/null || true
-    [ -n "$RULES_SRC" ] && cp -f "$RULES_SRC" "$SKILL_DIR/resources/rules.json" 2>/dev/null || true
-    [ -n "$RULES_SRC" ] && cp -f "$(dirname "$RULES_SRC")/rules.local.example.json" "$SKILL_DIR/resources/rules.local.example.json" 2>/dev/null || true
-    ok "已安装 $SKILL_DIR/SKILL.md 与规则库"
-  else
-    warn "未找到 SKILL.md，跳过技能安装"
+  if ! "$BIN_DIR/agent-meituan" skill install --client "$CLIENTS"; then
+    warn "skill 命令执行失败，改用回退方式：安装到 ~/Doubao/skills/meituan-ops"
+    SKILL_SRC=""
+    for candidate in "$SELF_DIR/SKILL.md" "$SELF_DIR/.agents/skills/meituan-ops/SKILL.md"; do
+      if [ -f "$candidate" ]; then SKILL_SRC="$candidate"; break; fi
+    done
+    if [ -n "$SKILL_SRC" ]; then
+      mkdir -p "$HOME/Doubao/skills/meituan-ops/resources"
+      cp -f "$SKILL_SRC" "$HOME/Doubao/skills/meituan-ops/SKILL.md"
+      [ -n "$SCHEMA_SRC" ] && cp -Rf "$SCHEMA_SRC" "$HOME/Doubao/skills/meituan-ops/resources" 2>/dev/null || true
+      ok "已安装 $HOME/Doubao/skills/meituan-ops/SKILL.md"
+    fi
   fi
 else
   ok "已按 --no-skill 跳过"
@@ -158,10 +159,12 @@ say "安装完成。"
 say "--------------------------------------------------"
 say " CLI          $BIN_DIR/agent-meituan"
 say " 抓取配置      $BIN_DIR/resources/schemas"
-say " Skill        $SKILL_DIR"
+say " Skill        $CLIENTS（agent-meituan skill list 查看明细）"
 say "--------------------------------------------------"
 say " 下一步："
 say "   1) 首次使用需人工登录：agent-meituan login --platform kaidianbao"
 say "      （Linux 无桌面环境时改用：agent-meituan login --platform kaidianbao --cdp，或从桌面端导出 session.json 再导入）"
 say "   2) 验证链路：agent-meituan --json auth check --warn-before 24"
 say "   3) 自检全部数据集：agent-meituan selftest"
+
+

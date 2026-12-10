@@ -134,6 +134,43 @@ pub enum Commands {
     /// 规则库：查看分类/品牌/金额口径，识别已登录品牌，按规则给商品分类，问法路由到执行步骤
     #[command(aliases = ["brand"])]
     Rules(RulesArgs),
+
+    /// 把 Skill 装到各家 AI 客户端（豆包 / WorkBuddy / 千问 / Codex / Claude 等）
+    Skill(SkillArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct SkillArgs {
+    #[command(subcommand)]
+    pub command: SkillCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SkillCommand {
+    /// 列出注册表里的客户端、它们的技能目录，以及是否已安装
+    List,
+
+    /// 安装 SKILL.md + 规则库 + 抓取配置到客户端技能目录
+    Install {
+        /// 客户端 id 或名字，逗号分隔，或 all（默认 all = 所有已检测到的客户端）
+        #[arg(long, default_value = "all")]
+        client: String,
+
+        /// 额外/自定义安装目录，可重复（用于注册表里没有的客户端）
+        #[arg(long = "dir", value_name = "目录")]
+        dir: Vec<PathBuf>,
+
+        /// 客户端目录不存在时也创建（用于预装）
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// 从各客户端技能目录里删除本技能
+    Uninstall {
+        /// 客户端 id 或名字，逗号分隔，或 all
+        #[arg(long, default_value = "all")]
+        client: String,
+    },
 }
 
 #[derive(Debug, Args)]

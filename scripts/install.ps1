@@ -1,19 +1,24 @@
-﻿<#
+<#
 .SYNOPSIS
-    agent-meituan 一键安装：编译（或复用）CLI 二进制，安装到 PATH，并注册豆包 Skill。
+    agent-meituan 一键安装：编译（或复用）CLI 二进制，安装到 PATH，并把 Skill 装进检测到的 AI 客户端。
 
 .DESCRIPTION
     一次完成原本需要手工做的两件事：
       1. CLI  —— 构建 target\release\agent-meituan.exe，复制到安装目录，写入用户 PATH，
                  并设置 AGENT_MEITUAN_CLI 环境变量。
-      2. Skill —— 把 .agents\skills\meituan-ops\SKILL.md 复制到豆包用户级技能目录。
+      2. Skill —— 把 SKILL.md 与规则库/抓取配置装进各 AI 客户端的用户级技能目录
     最后执行自检并输出结果。脚本可重复执行，已安装会覆盖为当前版本。
 
 .PARAMETER InstallDir
     CLI 安装目录。默认 %USERPROFILE%\.local\bin。
 
+.PARAMETER Clients
+    要把 Skill 装进哪些客户端：id 逗号分隔，或 all（默认，=所有检测到的客户端）。
+    清单见 resources\skill-clients.json，用 `agent-meituan skill list` 查看当前状态。
+
 .PARAMETER SkillDir
-    豆包技能根目录，脚本会在其下创建 meituan-ops 子目录。默认 %USERPROFILE%\Doubao\skills。
+    额外的自定义技能根目录（可重复），脚本会在其下创建 meituan-ops 子目录，
+    用于注册表里没有的客户端或指定位置。
 
 .PARAMETER SkipBuild
     不执行 cargo build，直接使用 target\release 下已有产物。
@@ -39,7 +44,8 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:USERPROFILE '.local\bin'),
-    [string]$SkillDir,
+    [string]$Clients = 'all',
+    [string[]]$SkillDir,
     [switch]$SkipBuild,
     [switch]$Headless,
     [switch]$NoSkill,
@@ -128,7 +134,7 @@ function Add-UserPathEntry {
     return $true
 }
 
-$skillRoot = Resolve-SkillRoot -Preferred $SkillDir
+$skillRoot = Resolve-SkillRoot -Preferred ($SkillDir | Select-Object -First 1)
 $skillTarget = Join-Path $skillRoot $skillName
 $pathChanged = $false
 
@@ -174,11 +180,11 @@ if ($Uninstall) {
 }
 
 Write-Host '==================================================' -ForegroundColor DarkGray
-Write-Host ' agent-meituan 一键安装（CLI + 豆包 Skill）' -ForegroundColor White
+Write-Host ' agent-meituan 一键安装（CLI + Skill，多客户端）' -ForegroundColor White
 Write-Host '==================================================' -ForegroundColor DarkGray
 Write-Host " 安装来源：$modeLabel（$repo）"
 Write-Host " CLI 安装到：$InstallDir"
-Write-Host " Skill 安装到：$skillTarget"
+Write-Host " Skill 客户端：$Clients（详细见 agent-meituan skill list）"
 
 # ---------------------------------------------------------------- 1. 构建
 Write-Step '步骤 1/4 准备 CLI 二进制'
@@ -240,7 +246,7 @@ if (Test-Path -LiteralPath $schemasSource -PathType Container) {
     Write-Ok "已复制抓取配置 JSON 到 $cliSchemasTarget"
 }
 
-foreach ($rulesName in @('rules.json','rules.local.example.json')) {
+foreach ($rulesName in @('rules.json','rules.local.example.json','skill-clients.json')) {
     $rulesSource = Join-Path $repo "resources\$rulesName"
     if (Test-Path -LiteralPath $rulesSource -PathType Leaf) {
         $rulesTarget = Join-Path $InstallDir 'resources'
@@ -248,7 +254,7 @@ foreach ($rulesName in @('rules.json','rules.local.example.json')) {
         Copy-Item -LiteralPath $rulesSource -Destination $rulesTarget -Force
     }
 }
-Write-Ok "已复制规则库 resources\rules.json（业务口径由它统一管理，可扩展）"
+Write-Ok "已复制规则库与客户端注册表到 resources\（rules.json / skill-clients.json，可扩展）"
 
 if ($NoPath) {
     Write-Note '按要求跳过 PATH 配置'
@@ -261,30 +267,30 @@ else {
 Write-Ok "已设置 AGENT_MEITUAN_CLI=$installedExe"
 
 # ---------------------------------------------------------------- 3. 安装 Skill
-Write-Step '步骤 3/4 安装豆包 Skill'
+Write-Step '步骤 3/4 安装 Skill（多客户端）'
 if ($NoSkill) {
     Write-Note '按要求跳过 Skill 安装'
 }
-elseif (-not (Test-Path -LiteralPath $skillSource -PathType Leaf)) {
-    Write-Note "未找到 Skill 源文件 $skillSource，跳过"
-}
 else {
-    New-Item -ItemType Directory -Force -Path $skillTarget | Out-Null
-    Copy-Item -LiteralPath $skillSource -Destination (Join-Path $skillTarget 'SKILL.md') -Force
-    if (Test-Path -LiteralPath $schemasSource -PathType Container) {
-        $skillSchemasTarget = Join-Path $skillTarget 'resources\schemas'
-        New-Item -ItemType Directory -Force -Path $skillSchemasTarget | Out-Null
-        Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $skillSchemasTarget -Force
-        foreach ($rulesName in @('rules.json','rules.local.example.json')) {
-            $rulesSource = Join-Path $repo "resources\$rulesName"
-            if (Test-Path -LiteralPath $rulesSource -PathType Leaf) {
-                Copy-Item -LiteralPath $rulesSource -Destination (Join-Path $skillTarget 'resources') -Force
+    # 统一走 CLI 的 skill 命令：目标目录由 resources\skill-clients.json 决定，
+    # 客户端有增减时只改这个 JSON，安装脚本不用跟着改。
+    $skillArgs = @('skill', 'install', '--client', $Clients)
+    if ($SkillDir) { $skillArgs += @('--dir', $SkillDir) }
+    & $installedExe @skillArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Note 'skill 命令执行失败，回退到直接复制 SKILL.md 到默认技能目录'
+        if (Test-Path -LiteralPath $skillSource -PathType Leaf) {
+            New-Item -ItemType Directory -Force -Path $skillTarget | Out-Null
+            Copy-Item -LiteralPath $skillSource -Destination (Join-Path $skillTarget 'SKILL.md') -Force
+            if (Test-Path -LiteralPath $schemasSource -PathType Container) {
+                $skillSchemasTarget = Join-Path $skillTarget 'resources\schemas'
+                New-Item -ItemType Directory -Force -Path $skillSchemasTarget | Out-Null
+                Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $skillSchemasTarget -Force
             }
+            Get-ChildItem -LiteralPath (Join-Path $repo 'resources') -Filter '*.json' -File |
+                ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $skillTarget 'resources') -Force }
+            Write-Ok "已安装 $skillTarget\SKILL.md"
         }
-        Write-Ok "已安装 $skillTarget\SKILL.md、resources\schemas\*.json 与 resources\rules.json"
-    }
-    else {
-        Write-Ok "已安装 $skillTarget\SKILL.md"
     }
 }
 
@@ -323,15 +329,18 @@ Write-Host "`n安装完成。" -ForegroundColor Green
 Write-Host '--------------------------------------------------' -ForegroundColor DarkGray
 Write-Host " CLI          $installedExe"
 Write-Host " 环境变量      AGENT_MEITUAN_CLI"
-if (-not $NoSkill) { Write-Host " Skill        $skillTarget" }
+if (-not $NoSkill) { Write-Host " Skill        $Clients（多客户端，见 agent-meituan skill list）" }
 Write-Host '--------------------------------------------------' -ForegroundColor DarkGray
 Write-Host ' 下一步：'
 if ($pathChanged) {
-    Write-Host '   1) 重启终端（或重启豆包客户端）使 PATH 与新环境变量生效'
+    Write-Host '   1) 重启终端（或重启你正在用的 AI 客户端）使 PATH 与新环境变量生效'
 }
 else {
-    Write-Host '   1) 重启豆包客户端使新 Skill 与环境变量生效'
+    Write-Host '   1) 重启你正在用的 AI 客户端使新 Skill 与环境变量生效'
 }
 Write-Host '   2) 首次使用需人工登录：agent-meituan login --platform kaidianbao'
 Write-Host '   3) 验证链路：agent-meituan --json auth check --warn-before 24'
 Write-Host ''
+
+
+

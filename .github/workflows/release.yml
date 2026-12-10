@@ -105,6 +105,7 @@ jobs:
           Copy-Item "resources/schemas/*.json" "$staging/resources/schemas/"
           Copy-Item "resources/rules.json" "$staging/resources/rules.json"
           if (Test-Path "resources/rules.local.example.json") { Copy-Item "resources/rules.local.example.json" "$staging/resources/" }
+          Copy-Item "resources/skill-clients.json" "$staging/resources/skill-clients.json"
           Copy-Item ".agents/skills/meituan-ops/SKILL.md" "$staging/SKILL.md"
           Copy-Item "scripts/install.ps1","scripts/install.cmd" $staging
           foreach ($f in @('LICENSE','LICENSE-COMMERCIAL.md','NOTICE')) { if (Test-Path $f) { Copy-Item $f $staging } }
@@ -170,5 +171,24 @@ jobs:
 
             校验下载完整性：`sha256sum -c SHA256SUMS`（macOS 用 `shasum -a 256 -c SHA256SUMS`）。
 
+            ## Skill 注册到哪些客户端
+
+            安装脚本第 3 步会执行 `agent-meituan skill install --client all`，把 `SKILL.md` + 规则库 + 抓取配置装进**所有检测到的 AI 客户端**：
+
+            | 客户端 | 用户级技能目录 |
+            | :--- | :--- |
+            | 豆包桌面端 | `~/Doubao/skills`、`~/.doubao/skills` |
+            | WorkBuddy / CodeBuddy | `~/.codebuddy/skills` |
+            | Qwen Code（通义千问 CLI） | `~/.qwen/skills` |
+            | 千问办公 | `~/.qwenworkcn/skills` |
+            | OpenAI Codex CLI | `~/.codex/skills` |
+            | Claude Code | `~/.claude/skills` |
+            | 通用 Agent Skills 标准 | `~/.agents/skills` |
+
+            `agent-meituan skill list` 查看状态；`skill install --client workbuddy` 只装某一个；`skill install --dir <目录>` 装到注册表外的客户端。WorkBuddy 桌面版、千问办公这类只有「上传技能」入口的，直接上传包根目录的 `SKILL.md` 或整个 zip 即可。
+
             > 若构建时未注入加签模块，该产物不含本地加签能力，需配合 `--signer-url` 使用；
             > 缺失时工具会直接报错拦截，不会发送未签名请求。
+
+
+

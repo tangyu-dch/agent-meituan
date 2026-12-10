@@ -1,0 +1,49 @@
+{
+  "$comment": "AI 客户端技能目录注册表。SKILL.md 安装到哪里、给哪些客户端用，统一由本文件决定；新增客户端只加一条，不用改代码。路径支持 ~（用户主目录）与环境变量展开。",
+  "version": 1,
+  "skill_name": "meituan-ops",
+  "clients": [
+    {
+      "id": "doubao",
+      "name": "豆包（桌面端）",
+      "dirs": ["~/Doubao/skills", "~/.doubao/skills"],
+      "notes": "装完重启豆包客户端才会重新读取 SKILL.md。"
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy / CodeBuddy",
+      "dirs": ["~/.codebuddy/skills"],
+      "notes": "CodeBuddy / WorkBuddy CLI 读这个目录；WorkBuddy 桌面版也可在「专家·技能·连接器 → 添加技能 → 上传技能」直接导入 zip。"
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen Code（通义千问 CLI）",
+      "dirs": ["~/.qwen/skills"],
+      "notes": "Qwen Code 同时会读 ~/.agents/skills；同名时 ~/.qwen/skills 优先。"
+    },
+    {
+      "id": "qwenwork",
+      "name": "千问办公",
+      "dirs": ["~/.qwenworkcn/skills"],
+      "notes": "也可在客户端里用「上传技能」导入 zip。"
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "dirs": ["~/.codex/skills"],
+      "notes": "需在 $CODEX_HOME/config.toml 的 [skills] 里开启 enabled 才会加载；重启 Codex 生效。"
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "dirs": ["~/.claude/skills"],
+      "notes": "个人技能目录，所有项目可用。"
+    },
+    {
+      "id": "agents",
+      "name": "通用 Agent Skills 标准",
+      "dirs": ["~/.agents/skills"],
+      "notes": "Codex、Qwen Code 等遵循 Agent Skills 开放标准的客户端都会读这里，适合一次装多端。"
+    }
+  ]
+}

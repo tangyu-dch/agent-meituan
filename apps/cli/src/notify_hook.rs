@@ -194,6 +194,7 @@ pub fn command_label(cmd: &Commands) -> &'static str {
         Commands::Mcp(_) => "mcp",
         Commands::Selftest(_) => "selftest",
         Commands::Rules(_) => "rules",
+            Commands::Skill(_) => "skill",
     }
 }
 
@@ -223,3 +224,4 @@ impl From<NotifyChannelArg> for NotifyChannel {
         }
     }
 }
+

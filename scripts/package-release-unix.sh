@@ -60,6 +60,7 @@ cp "$BIN" "$STAGE/bin/agent-meituan"
 chmod +x "$STAGE/bin/agent-meituan"
 cp "$REPO"/resources/schemas/*.json "$STAGE/resources/schemas/"
 cp "$REPO/resources/rules.json" "$STAGE/resources/rules.json"
+cp "$REPO/resources/skill-clients.json" "$STAGE/resources/skill-clients.json"
 [ -f "$REPO/resources/rules.local.example.json" ] && cp "$REPO/resources/rules.local.example.json" "$STAGE/resources/"
 cp "$REPO/.agents/skills/meituan-ops/SKILL.md" "$STAGE/SKILL.md"
 cp "$REPO/scripts/install.sh" "$STAGE/install.sh"
@@ -70,7 +71,7 @@ done
 
 cat > "$STAGE/README.txt" <<EOF
 agent-meituan $VERSION ($PLATFORM)
-内含: bin/agent-meituan + 豆包 Skill(SKILL.md) + 抓取配置(resources/schemas/*.json)
+内含: bin/agent-meituan + Skill(SKILL.md) + 抓取配置(resources/schemas/*.json)
 
 一、安装
   chmod +x install.sh && ./install.sh
@@ -96,3 +97,6 @@ rm -f "$OUT"
 echo "已生成：$OUT"
 if command -v sha256sum >/dev/null 2>&1; then sha256sum "$OUT"; else shasum -a 256 "$OUT"; fi
 ls -lh "$OUT" | awk '{print "大小：" $5}'
+
+
+

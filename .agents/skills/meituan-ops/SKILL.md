@@ -1,16 +1,18 @@
 ---
 name: meituan-ops
 description: >-
-  agent-meituan 全流程闭环操作技能（供豆包 / AI Agent 使用）：涵盖项目能力全景、双平台（经营宝 + 外卖）
+  agent-meituan 全流程闭环操作技能（适用于豆包、WorkBuddy、千问、Codex、Claude Code 等任意 AI 客户端）：涵盖项目能力全景、双平台（经营宝 + 外卖）
   23 类数据集、经营门店与套餐关联区分、商品分析、登录态巡检与跨端迁移、自动 mtgsig 加签、多库幂等落库、只读 SQL 多维数据分析、
   统计报表生成、告警巡检与异常自愈闭环。
 ---
 
-# `agent-meituan` 全流程闭环操作指南（豆包 / AI Agent SOP）
+# `agent-meituan` 全流程闭环操作指南（通用 AI 客户端 SOP）
 
-本技能让豆包或其他 AI Agent 完整掌握 **`agent-meituan` 能做什么、已经实现了什么、如何一步步跑通闭环**，并在不越过风控边界的前提下，自动完成“**验活 → 发现配置 → 加签采集 → 文件核验 → 本地 CSV 汇总与 SQL 分析 → 输出统计报表 → 巡检告警**”全链路任务。
+本技能让任意 AI 客户端（豆包、WorkBuddy、千问、Codex、Claude Code 等）完整掌握 **`agent-meituan` 能做什么、已经实现了什么、如何一步步跑通闭环**，并在不越过风控边界的前提下，自动完成“**验活 → 发现配置 → 加签采集 → 文件核验 → 本地 CSV 汇总与 SQL 分析 → 输出统计报表 → 巡检告警**”全链路任务。
 
-> **安装后必读（重启生效）**：无论是首次安装 CLI、导入/更新本 Skill，还是运行 `install.cmd` / `install.ps1` 完成安装后，**都必须完全退出并重新启动豆包客户端（或当前正在使用的 AI 工具 / IDE / MCP 客户端）**，新写入的 `PATH`、`AGENT_MEITUAN_CLI` 环境变量、Skill 定义及 MCP 配置才会正式加载生效。
+> **安装后必读（重启生效）**：无论是首次安装 CLI、导入/更新本 Skill，还是运行 `install.cmd` / `install.ps1` / `install.sh` 完成安装后，**都必须完全退出并重新启动你正在使用的 AI 客户端（桌面端、CLI、IDE 插件或 MCP 客户端）**，新写入的 `PATH`、`AGENT_MEITUAN_CLI` 环境变量、Skill 定义及 MCP 配置才会正式加载生效。
+
+> **技能装在哪、怎么补装**：`agent-meituan skill list` 列出各客户端（豆包、WorkBuddy / CodeBuddy、Qwen Code、千问办公、Codex、Claude Code、通用 `~/.agents/skills`）的技能目录与安装状态；`agent-meituan skill install --client <id|all>` 补装，`agent-meituan skill install --dir <目录>` 装到任意自定义目录。目标目录清单在 `resources/skill-clients.json`，新增客户端只改这个文件。
 
 ---
 
@@ -32,8 +34,8 @@ description: >-
    - 如需持久化入库，也可显式指定 `--output db` 写入 **SQLite / PostgreSQL / MySQL / ClickHouse / MongoDB**，并使用 `db init --all`、`db status`、`db query` 查询。
 5. **4 种集成与操控形态**
    - **stdio MCP Server**（`agent-meituan mcp`）：给 Antigravity、Claude Desktop、Cursor 等直接调用。
-   - **REST API + HTTP `/mcp` Server**（`agent-meituan serve` + `docs/openapi.yaml`）：给 Coze / 豆包插件、Web 前端或自定义调度器接入。
-   - **结构化 CLI**（`agent-meituan --json ...`）：给豆包桌面端或任意脚本/命令行 Agent 调用。
+   - **REST API + HTTP `/mcp` Server**（`agent-meituan serve` + `docs/openapi.yaml`）：给 Coze 等平台插件、Web 前端或自定义调度器接入。
+   - **结构化 CLI**（`agent-meituan --json ...`）：给桌面端 AI 客户端或任意脚本/命令行 Agent 调用。
    - **桌面登录入口**（Tauri Desktop）：只负责选择平台和账号、打开登录网页；采集分析由 CLI / Skill 后台执行。
 6. **定时巡检与多渠道告警通知**
    - 全局 `--notify-webhook` 或 `manifest.json` 的 `notifications` 配置支持 **企业微信、钉钉（支持 HMAC 签名）、飞书、通用 Webhook**，可在任务失败、会话失效或临近过期时自动推送告警（配合 `--notify-on` 与 `--notify-at`）。
@@ -48,9 +50,9 @@ description: >-
    - 采集（默认写 CSV）：`sync_dataset`、`sync_store_batch`
    - 文件分析与报表（直读 CSV，免建库）：`data_files`、`data_summary`、`data_query`、`data_report`
    - 可选数据库查库（仅当显式 `output="db"` 时）：`db_status`、`db_query`
-2. **Coze / 豆包 HTTP 插件模式**（挂载 `docs/openapi.yaml` 指向 `agent-meituan serve`）：
+2. **Coze 等平台 HTTP 插件模式**（挂载 `docs/openapi.yaml` 指向 `agent-meituan serve`）：
    - `GET /api/v1/profiles` → `POST /api/v1/profiles/{name}/check` → `POST /api/v1/sync` → `POST /api/v1/db/query`（或直连 `POST /mcp` 调用 `data_*` 工具）。
-3. **命令行 CLI 模式（最灵活，推荐豆包直接调度）**：
+3. **命令行 CLI 模式（最灵活，推荐 AI 客户端直接调度）**：
    - 尽量携带 `--json` 获取结构化结果；
    - 默认按文件采集与分析：`sync` 输出到 `./downloads/*.csv`，接着用 `agent-meituan analyze files|summary|query|report` 对本地 CSV 做灵活筛选、跨表 `JOIN`、汇总与出报表（可 `--out` 保存新文件）。
    - **多账号或预生成导出使用 `jobs` 后台队列**，按下一节操作；不要逐账号阻塞等待导出完成。
@@ -511,6 +513,7 @@ agent-meituan --notify-webhook "$WEBHOOK_URL" --notify-on failure sync --dataset
 | 外卖接口返回空或提示未授权 | 当前激活账号是经营宝而不是外卖 | 用 `auth_list` 找外卖账号 `profile`，或在提示后请用户 `login --platform waimai` |
 | 查询 `income` / `operation_report` 表无数据 | 这类接口是 `download_only: true`（`.xlsx` 原文件） | 查同步返回的 `saved_file` 路径直接交付 `.xlsx` 文件，不用 `db_query` 硬查 |
 | `analyze query` / `db_query` 提示语法或只读受限 | `sql` 内包含 `;` 多句或写操作关键字 | 拆成单条 `SELECT`/`WITH` 查询，去掉多余分号与写操作关键字 |
-| 提示找不到 `agent-meituan` 命令或环境变量未生效 | 安装 CLI / 导入 Skill 后未重启 AI 宿主进程 | 提示用户**完全退出并重启豆包或当前 AI 工具**；也可临时改用 `%USERPROFILE%\.local\bin\agent-meituan.exe`（Windows）绝对路径执行 |
+| 提示找不到 `agent-meituan` 命令或环境变量未生效 | 安装 CLI / 导入 Skill 后未重启 AI 宿主进程 | 提示用户**完全退出并重启当前 AI 客户端**；也可临时改用 `%USERPROFILE%\.local\bin\agent-meituan.exe`（Windows）绝对路径执行 |
 | `jobs list/status` 报 `10061` 连接被拒 | 本地 `127.0.0.1:8787` 后台服务未启动 | 先 `agent-meituan serve --listen 127.0.0.1:8787 --token <TOKEN> --download-dir ./downloads` 起服务再用 jobs；单账号直连采集不依赖该服务 |
 | `openpyxl` 读 `.xlsx` 行数明显偏少、漏读尾部 | 文件维度声明错误（`dimension` 被写成极小范围） | 加载后先 `ws.reset_dimensions()` 再迭代；或改用 Excel COM 解析，不要按旧 `max_row` 截断 |
+
