@@ -12,6 +12,8 @@ description: >-
 
 > **安装后必读（重启生效）**：无论是首次安装 CLI、导入/更新本 Skill，还是运行 `install.cmd` / `install.ps1` / `install.sh` 完成安装后，**都必须完全退出并重新启动你正在使用的 AI 客户端（桌面端、CLI、IDE 插件或 MCP 客户端）**，新写入的 `PATH`、`AGENT_MEITUAN_CLI` 环境变量、Skill 定义及 MCP 配置才会正式加载生效。
 
+> **先跑自检**：`agent-meituan doctor` 一条命令输出构建信息、是否内置本地加签、签名服务配置、登录会话、规则库/抓取配置是否就位、各客户端 Skill 是否装上。排障从它开始，别猜。退出码 0 正常 / 3 警告 / 2 阻断。
+
 > **技能装在哪、怎么补装**：`agent-meituan skill list` 列出各客户端（豆包、WorkBuddy / CodeBuddy、Qwen Code、千问办公、Codex、Claude Code、通用 `~/.agents/skills`）的技能目录与安装状态；`agent-meituan skill install --client <id|all>` 补装，`agent-meituan skill install --dir <目录>` 装到任意自定义目录。目标目录清单在 `resources/skill-clients.json`，新增客户端只改这个文件。
 
 ---
@@ -513,7 +515,9 @@ agent-meituan --notify-webhook "$WEBHOOK_URL" --notify-on failure sync --dataset
 | 外卖接口返回空或提示未授权 | 当前激活账号是经营宝而不是外卖 | 用 `auth_list` 找外卖账号 `profile`，或在提示后请用户 `login --platform waimai` |
 | 查询 `income` / `operation_report` 表无数据 | 这类接口是 `download_only: true`（`.xlsx` 原文件） | 查同步返回的 `saved_file` 路径直接交付 `.xlsx` 文件，不用 `db_query` 硬查 |
 | `analyze query` / `db_query` 提示语法或只读受限 | `sql` 内包含 `;` 多句或写操作关键字 | 拆成单条 `SELECT`/`WITH` 查询，去掉多余分号与写操作关键字 |
+| 不确定是缺加签、缺会话还是缺资源 | 直接跑 `agent-meituan doctor`，按 FAIL 项处理 |
 | 提示找不到 `agent-meituan` 命令或环境变量未生效 | 安装 CLI / 导入 Skill 后未重启 AI 宿主进程 | 提示用户**完全退出并重启当前 AI 客户端**；也可临时改用 `%USERPROFILE%\.local\bin\agent-meituan.exe`（Windows）绝对路径执行 |
 | `jobs list/status` 报 `10061` 连接被拒 | 本地 `127.0.0.1:8787` 后台服务未启动 | 先 `agent-meituan serve --listen 127.0.0.1:8787 --token <TOKEN> --download-dir ./downloads` 起服务再用 jobs；单账号直连采集不依赖该服务 |
 | `openpyxl` 读 `.xlsx` 行数明显偏少、漏读尾部 | 文件维度声明错误（`dimension` 被写成极小范围） | 加载后先 `ws.reset_dimensions()` 再迭代；或改用 Excel COM 解析，不要按旧 `max_row` 截断 |
+
 

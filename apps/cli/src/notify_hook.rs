@@ -195,6 +195,7 @@ pub fn command_label(cmd: &Commands) -> &'static str {
         Commands::Selftest(_) => "selftest",
         Commands::Rules(_) => "rules",
             Commands::Skill(_) => "skill",
+            Commands::Doctor(_) => "doctor",
     }
 }
 
@@ -224,4 +225,5 @@ impl From<NotifyChannelArg> for NotifyChannel {
         }
     }
 }
+
 

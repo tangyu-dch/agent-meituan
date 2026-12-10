@@ -163,8 +163,10 @@ async fn execute(cli: Cli) -> Result<(String, Vec<ResolvedNotifyRule>, Result<u8
         }
         Commands::Rules(args) => commands::rules::run(&args, cli.json).map(|()| 0),
         Commands::Skill(args) => commands::skill::run(&args, cli.json).map(|()| 0),
+        Commands::Doctor(args) => commands::doctor::run(&args, cli.json),
     };
 
     Ok((profile, cli_rules, res))
 }
+
 

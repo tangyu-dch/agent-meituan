@@ -12,11 +12,11 @@ use serde_json::Value;
 use crate::cli::{SkillArgs, SkillCommand};
 
 #[derive(Debug, Clone)]
-struct Client {
-    id: String,
-    name: String,
-    dirs: Vec<PathBuf>,
-    notes: String,
+pub(crate) struct Client {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) dirs: Vec<PathBuf>,
+    pub(crate) notes: String,
 }
 
 fn home_dir() -> Option<PathBuf> {
@@ -97,7 +97,7 @@ fn skill_name_from(raw: &Value) -> String {
         .to_string()
 }
 
-fn load_registry() -> Result<(String, Vec<Client>)> {
+pub(crate) fn load_registry() -> Result<(String, Vec<Client>)> {
     let path = registry_candidates()
         .into_iter()
         .find(|p| p.is_file())
@@ -434,3 +434,4 @@ fn cmd_uninstall(
     }
     Ok(())
 }
+

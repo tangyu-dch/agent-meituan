@@ -657,6 +657,33 @@ agent-meituan rules check                      # 改完规则自检（重名、�
 
 临时试一套规则用环境变量：`AGENT_MEITUAN_RULES_OVERLAY=<文件>`（叠加）；`AGENT_MEITUAN_RULES_FILE=<文件>`（整体替换，仅调试）。
 
+### `doctor`（一条命令看清能不能用）
+
+排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。
+
+```powershell
+agent-meituan doctor           # 人读格式
+agent-meituan --json doctor    # 结构化输出，便于脚本判断
+```
+
+输出形如：
+
+```
+[OK  ] 构建           agent-meituan 0.3.0（windows-x86_64，release 构建）
+[OK  ] 本地加签         已内置本地 mtgsig 加签（本次构建包含私有加签模块），所有接口默认带签发送
+[INFO] 签名服务         未配置远程签名服务（本地加签已可用，无需配置）
+[OK  ] 登录会话         账号 kaidianbao-import：ok，cookie 19/20 有效，剩余 约 63 天 19 小时
+[OK  ] 抓取配置         24 个 JSON（...\resources\schemas）
+[OK  ] 规则库          v2：6 个品牌、10 类问法，未使用扩展规则
+[OK  ] 客户端注册表       7 个客户端
+[OK  ] 技能安装         已装到 豆包（桌面端）、OpenAI Codex CLI（共 2 个客户端）
+```
+
+退出码：`0` 正常、`3` 有警告（能用但要注意）、`2` 有阻断项（先修）。最常见的两种阻断：
+
+- `本地加签` 判 FAIL → 这个二进制不含加签模块（多见于自己从源码编译），带签接口会直接报 `SIGNER_MODULE_MISSING`。换官方发布包，或配置 `--signer-url`。
+- `登录会话` 判 FAIL → 还没登录或会话已过期，跑 `agent-meituan login --platform kaidianbao`。
+
 ---
 
 ## 数据抓取、CSV 默认导出与多数据库存储（`sync` / `db`）
@@ -1114,7 +1141,7 @@ agent-meituan jobs resume <返回的ID>
 - 与美团（Meituan）、大众点评、豆包及其关联公司**无任何隶属、代理或背书关系**，属第三方独立工具；相关名称仅用于客观描述可对接的服务。
 - 抓取到的数据归你自己的账号所有，请按《个人信息保护法》《数据安全法》等要求存储与使用；使用前请确认你对目标账号与数据拥有合法访问权限。
 
-授权咨询：`<在此填写你的联系方式>`
+授权咨询：`授权咨询见仓库 Issues`
 
 **参与与安全**
 
@@ -1139,4 +1166,5 @@ cargo test -p meituan-cli --no-default-features --target-dir target/headless --t
 # 代码静态检查
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
 

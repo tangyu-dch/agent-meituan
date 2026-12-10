@@ -137,6 +137,16 @@ pub enum Commands {
 
     /// 把 Skill 装到各家 AI 客户端（豆包 / WorkBuddy / 千问 / Codex / Claude 等）
     Skill(SkillArgs),
+
+    /// 自检：加签能力 / 登录会话 / 规则库 / 客户端 Skill 一次看清
+    Doctor(DoctorArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DoctorArgs {
+    /// 预留：目前只做本地检查，不联网
+    #[arg(long, hide = true)]
+    pub online: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1328,3 +1338,4 @@ mod h5guard_cli_tests {
         assert_eq!(args.h5guard_js.flatten(), Some(PathBuf::from("custom.js")));
     }
 }
+

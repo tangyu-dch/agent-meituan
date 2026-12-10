@@ -14,7 +14,7 @@ members = [
 exclude = ["crates/meituan-signer"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 
@@ -38,4 +38,5 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
 
