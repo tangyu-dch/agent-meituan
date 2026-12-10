@@ -140,6 +140,61 @@ pub enum Commands {
 
     /// 自检：加签能力 / 登录会话 / 规则库 / 客户端 Skill 一次看清
     Doctor(DoctorArgs),
+
+    /// 缓存治理：看下载数据占了多少盘，按「超过 10G 或超过一年」清理
+    Cache(CacheArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CacheArgs {
+    #[command(subcommand)]
+    pub command: CacheCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CacheCommand {
+    /// 统计各目录体积、文件数与最老文件年龄（不做任何删除）
+    Status(CacheStatusArgs),
+    /// 清理：超龄（默认 365 天）删除，总量超阈值（默认 10G）从最老的删到阈值以下；默认演练
+    Clean(CacheCleanArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CacheStatusArgs {
+    /// 要检查的目录，可重复传；默认 ./downloads
+    #[arg(long = "dir", default_value = "./downloads")]
+    pub dirs: Vec<String>,
+
+    /// 体积上限，如 10G / 512M
+    #[arg(long, default_value = "10G")]
+    pub max_size: String,
+
+    /// 文件年龄上限（天）
+    #[arg(long, default_value_t = 365)]
+    pub max_age_days: u64,
+}
+
+#[derive(Debug, Args)]
+pub struct CacheCleanArgs {
+    /// 要清理的目录，可重复传；默认 ./downloads
+    #[arg(long = "dir", default_value = "./downloads")]
+    pub dirs: Vec<String>,
+
+    /// 体积上限，如 10G / 512M
+    #[arg(long, default_value = "10G")]
+    pub max_size: String,
+
+    /// 文件年龄上限（天）
+    #[arg(long, default_value_t = 365)]
+    pub max_age_days: u64,
+
+    /// 演练：只列出要删的文件（默认行为，写上更直观）
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// 真正执行删除（不加此参数一律只演练）
+    #[arg(long = "yes")]
+    pub confirm: bool,
 }
 
 #[derive(Debug, Args)]

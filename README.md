@@ -659,6 +659,21 @@ agent-meituan rules check                      # 改完规则自检（重名、�
 
 临时试一套规则用环境变量：`AGENT_MEITUAN_RULES_OVERLAY=<文件>`（叠加）；`AGENT_MEITUAN_RULES_FILE=<文件>`（整体替换，仅调试）。
 
+### `cache`（缓存治理：超过 10G 或超过一年就清）
+
+CSV 落盘用久了会堆成几十 G，`cache` 把「占了多少、谁最老、该删什么」一次算清。判定口径与 `SKILL.md` 一致：**单次统计总量 > 10 GB，或存在最后修改时间 > 365 天的文件**，就应当清理。
+
+```powershell
+agent-meituan cache status                        # 总量 / 文件数 / 最老文件年龄 / 是否该清
+agent-meituan cache status --dir ./downloads --dir D:\meituan-data
+agent-meituan cache clean                         # 演练：只列清单与预计释放量，不删
+agent-meituan cache clean --yes                    # 真删
+agent-meituan cache clean --max-age-days 180 --yes # 客户要求只留半年时
+agent-meituan --json cache status                  # 结构化，便于接监控
+```
+
+清理规则：先删「超过年限」的文件；若总量仍超阈值，从最老的开始删到阈值以下。`session.json`、`rules.json`、`*.db`、`downloads\.batch_state\` 属不可再生数据，工具内置保护，永不参与清理；盘符根目录与用户主目录会被拒绝执行。
+
 ### `doctor`（一条命令看清能不能用）
 
 排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。

@@ -169,6 +169,40 @@ description: >-
   ```
   确认目标 CSV 文件是否生成、行数是否大于 0、表名（如 `stores`、`store_statuses`、`store_ros`、`profit_details`）与列名是否齐备；不要直接把几万字原始 CSV 原文塞进对话上下文，先用第 5 步聚合压缩后再读。
 
+### 缓存治理（每次取数前后各查一次，超 10G 或超一年必须清）
+
+> 默认落盘是 CSV，任务跑久了 `downloads` 会涨到几十 GB，拖慢分析、占满磁盘。“数据可再生、配置不可再生”——清理只针对落盘数据，登录态、规则库、数据库、断点续传状态一律不碰。
+
+1. **每轮任务开始前查一次，结束后再查一次**：
+
+   ```powershell
+   agent-meituan cache status                     # 默认查 ./downloads，阈值 10G / 365 天
+   agent-meituan cache status --dir ./downloads --dir D:\meituan-data   # 多个目录分别统计
+   agent-meituan --json cache status              # 机器可读，便于判断是否触发
+   ```
+
+2. **触发清理的判定（任一成立就要清）**：缓存总量 **> 10 GB**；或存在最后修改时间 **> 365 天** 的文件。`status` 输出里的 `needs_cleanup` 就是这条结论，不要自己另算一遍。
+
+3. **清理必须两步走，不能直接删**：
+
+   ```powershell
+   agent-meituan cache clean                      # 演练：只列清单和预计释放量，不删任何东西
+   agent-meituan cache clean --yes                # 用户确认后才真删
+   ```
+
+   先把演练清单（哪几个文件、多少天、合计释放多少）告诉用户；用户同意后再执行 `--yes`。
+
+4. **阈值可覆盖**：客户有留存规定时按客户规定替换默认值，例如只保留 180 天：
+
+   ```powershell
+   agent-meituan cache clean --max-age-days 180 --yes
+   agent-meituan cache clean --max-size 50G --yes    # 大客户数据盘更宽松时
+   ```
+
+5. **永远不要手工删**：`session.json`（登录态）、`rules.json`（业务规则库）、`*.db`（数据库）、`downloads\.batch_state\`（批量断点续传状态）。工具的清理已内置保护，不要用 `rm` / `del` / 资源管理器绕过去，也不要为了“腾地方”删这几类文件。
+
+6. **回报结论要带数字**：清理前总量 → 清理后总量 → 释放了多少、涉及几个文件。只说“清理完成”没有信息量。
+
 ### 数据完整性红线（防漏页、防静默截断）
 
 > 取数最大的坑不是"报错"，而是"看起来成功、其实少了一半"。以下 8 条是硬约束，出报表前必须逐条过。

@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-cli"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-client"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "meituan-session",
@@ -2483,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-desktop"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "meituan-session",
@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-login"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2511,7 +2511,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-session"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2523,7 +2523,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-signature"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "rquickjs",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "meituan-storage"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "chrono",

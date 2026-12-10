@@ -1,6 +1,7 @@
 pub mod analyze;
 pub mod auth;
 pub mod browser;
+pub mod cache;
 pub mod db;
 pub mod doctor;
 pub mod export_task;
