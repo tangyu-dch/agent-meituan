@@ -246,6 +246,7 @@ agent-meituan analyze query --input stores=./downloads/account_stores_2026-12-09
 | 某日发生的购买/售卖 | `voucher_sales.buy_time`；售卖额、退款额、净售卖额分别列示 | 当日核销收益、商家实收 |
 | 某日核销/消费的收益 | 官方收益列表，或核实时间与流水符号后的 `income_details`；数量与商家应得 | 当天购买的券数、独立订单数 |
 | 财务汇总 | `profit_details.consume_count`、`due_amount`；`real_payed` 对应财务售价 | 将财务售价称为顾客实付、将商家应得称为利润 |
+| 某日实际到账（银行打款） | `income_details` 付款成功时间 + 付款成功状态；`merchant_income` | 当日核销额、当日售卖额、未结算订单的应得 |
 | 门店有哪些适用套餐 | `projects` + `project_stores` | 门店实际销量、实际核销、经营门店身份 |
 | 门店实际交易涉及哪些商品 | `voucher_sales.product_id/project_name` 或 `income_details.project_external_id/project_name` | 套餐适用清单、由店名猜测的商品 |
 
@@ -259,6 +260,35 @@ agent-meituan analyze query --input stores=./downloads/account_stores_2026-12-09
 - 对账依次核对指标、日期、门店集合、商品/券/订单粒度、金额单位与退款符号，再比较金额。Excel 同一门店可能因蛋糕规格展开多行：门店级数量/金额按日期和门店去重，商品规格级数量/金额另算；不能直接累加重复的门店总额。
 - `analyze report` 是所提供文件的概览，CLI 本身默认不执行品牌名称筛选或套用经营门店名单；本 Skill 必须先完成上述筛选再调用汇总。其 `--date` 不筛选 `voucher_summary`；需要准确日报时，先用只读 SQL 按业务时间和名单筛选，再出表。未取得收益流水时，可以交付售卖分析，但必须标明尚未取得核销收益，不能用 `voucher` 净售卖额补齐。
 - 异步导出超时不算成功；如复用历史已完成文件，要核验账号、文件类型、业务日期区间与任务创建时间，不能只取“最近的文件”。
+
+### 金额与口径统计硬性限制（出数前必须逐条核对）
+
+**1. 先判定用户问的是哪一层金额，四层口径严禁互相替代：**
+
+| 层级 | 时间字段 | 数据源 | 金额/数量字段 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| 售卖/购买 | `voucher.buy_time` | `voucher_sales` | `sale_price`、`user_buy_price`、`refund_money` | 当日下单成交，未核销也计入 |
+| 核销/消费 | `voucher.verify_time` 或财务 `consume_count` | `voucher_sales`(`status=3`) / `profit_details` | 数量 | 券已到店核销；笔数优先以 `profit.consume_count` 为准 |
+| 收益/商家应得 | 收益(核销)日 | `profit_details.due_amount` 或 `income_details.merchant_income` | `due_amount` / `merchant_income` | 已扣促销费、服务费、其他费用、退款后的净额 |
+| 实际到账 | `income` 付款成功时间 | `income_details`（付款状态=付款成功） | `merchant_income` | 银行实际打款日，按批次结算、滞后数日，并非每日打款 |
+
+**2. 商家应得只能取财务净额，禁止用券结算价报应得：**
+- `voucher.settle_price` 是券维度结算价，**未扣除促销费、平台服务费、其他费用**，直接当“商家应得/核销收益”会系统性偏高。
+- 官方商家应得公式（与后台收益列表逐项对齐）：
+  `商家应得 = 售价(real_payed) − 促销费(biz_cost) − 服务费(service_fee) − 其他费用 − 商家承担退款(refund_amount) + 非交易费用`
+- 出数时售价、促销费、服务费、其他费用、退款、商家应得**分别列示**；`profit.due_amount` 已是上游算好的应得净额，直接取用，不要用 `other` 列自行倒推覆盖。
+
+**3. 实际到账口径限制：**
+- 到账必须对齐「付款成功时间」列，不能用当天核销额、当天售卖额代替；到账有延迟、按批次打款，当天核销的订单通常尚未到账、状态为「未结算」。
+- 查某日到账时，导出区间要向前覆盖打款滞后期（消费日早于到账日约 3–5 天）；只拉到账当日的收益区间会漏掉已到账批次。
+- 区间内全部「未结算」时，如实报到账 0 笔 / 0 元，并说明最近一批打款日期；不能把未结算核销额计为到账。
+
+**4. 核销笔数口径限制：**
+- 核销笔数优先采用 `profit_details.consume_count`（财务口径，与后台收益列表数量一致）。
+- `voucher_sales` 券行数、按 `order_no` 去重的独立订单数是另一个粒度；voucher 按**购买时间窗口**拉取，可能漏掉更早购买、当日才核销的券而导致券行数偏少。与财务笔数不一致时以 profit 为准，并注明差异笔数与原因。
+- 一单多券时，券行数 ≠ 订单数；只有用户要“独立订单数”才按 `order_no` 去重。
+
+**5. 命名红线：** 净售卖额、财务售价(`real_payed`)、顾客实付(`user_buy_price`)、商家结算价(`settle_price`)、商家应得(`due_amount`/`merchant_income`)、实际到账，名称不得混用；取不到的口径标注“未取得”，不得用相邻口径补齐。
 
 ### 交易粒度、退订和评价计算
 
