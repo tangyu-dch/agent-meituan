@@ -622,6 +622,8 @@ agent-meituan request 'https://ecom.meituan.com/api/example' --signer-url http:/
 
 三分类判定、规格达标线、品牌例外、四层金额、评价好差评、门店范围、红线与问法路由，全部集中在一个文件 `resources/rules.json` 里。**`SKILL.md` 只是规则的入口**，不再重复口径正文，避免两处写不一致。
 
+> 规则库属于客户业务口径（含真实品牌名），**不进公开仓库**：源码仓库里没有该文件，发布包里才带；本地开发把它放在 `resources/rules.json`，或通过 `AGENT_MEITUAN_RULES_FILE` 指定路径。CI 构建时从 Secret `RULES_JSON_B64` 注入。
+
 ```powershell
 agent-meituan rules list                       # 总览：分类阈值 + 品牌口径 + 问法类型
 agent-meituan rules show --brand 品牌A          # 某个品牌生效的口径（自动合并默认规则）
@@ -1141,7 +1143,7 @@ agent-meituan jobs resume <返回的ID>
 - 与美团（Meituan）、大众点评、豆包及其关联公司**无任何隶属、代理或背书关系**，属第三方独立工具；相关名称仅用于客观描述可对接的服务。
 - 抓取到的数据归你自己的账号所有，请按《个人信息保护法》《数据安全法》等要求存储与使用；使用前请确认你对目标账号与数据拥有合法访问权限。
 
-授权咨询：`授权咨询见仓库 Issues`
+授权咨询：请在仓库 Issues 留言，或联系你的对接人
 
 **参与与安全**
 

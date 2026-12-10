@@ -30,3 +30,6 @@ h5guard_raw.js
 Thumbs.db
 desktop.ini
 *.log
+
+# 业务规则库（含真实品牌口径，敏感数据，不提交；发布包由 CI 从 Secret 注入）
+/resources/rules.json

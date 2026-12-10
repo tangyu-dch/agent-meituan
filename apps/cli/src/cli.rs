@@ -196,7 +196,7 @@ pub enum RulesCommand {
 
     /// 查看规则库全文（不传品牌）或某个品牌生效的口径
     Show {
-        /// 品牌名或别名，如 品牌A / 品牌B；省略则输出整份规则库
+        /// 品牌名或别名（取自本地规则库）；省略则输出整份规则库
         #[arg(long)]
         brand: Option<String>,
     },

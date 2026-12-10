@@ -78,6 +78,23 @@ jobs:
             echo "::warning::未配置 SIGNER_MODULE_B64，产物不含本地加签能力（需配合 --signer-url）"
           fi
 
+      - name: 注入业务规则库（可选）
+        shell: bash
+        env:
+          RULES_JSON_B64: ${{ secrets.RULES_JSON_B64 }}
+        run: |
+          if [ -n "${RULES_JSON_B64:-}" ]; then
+            mkdir -p resources
+            echo "$RULES_JSON_B64" | base64 -d > resources/rules.json
+            if grep -q '"brands"' resources/rules.json; then
+              echo "::notice::已注入业务规则库（含品牌口径），本次产物开箱可用"
+            else
+              echo "::warning::RULES_JSON_B64 解出的内容不像规则库，请检查 Secret"
+            fi
+          else
+            echo "::warning::未配置 RULES_JSON_B64，产物不含业务规则库（rules 命令将提示缺少规则文件）"
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
