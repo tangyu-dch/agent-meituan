@@ -103,6 +103,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$staging/bin","$staging/resources/schemas" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/agent-meituan.exe" "$staging/bin/agent-meituan.exe"
           Copy-Item "resources/schemas/*.json" "$staging/resources/schemas/"
+          Copy-Item "resources/rules.json" "$staging/resources/rules.json"
+          if (Test-Path "resources/rules.local.example.json") { Copy-Item "resources/rules.local.example.json" "$staging/resources/" }
           Copy-Item ".agents/skills/meituan-ops/SKILL.md" "$staging/SKILL.md"
           Copy-Item "scripts/install.ps1","scripts/install.cmd" $staging
           foreach ($f in @('LICENSE','LICENSE-COMMERCIAL.md','NOTICE')) { if (Test-Path $f) { Copy-Item $f $staging } }

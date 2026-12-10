@@ -1,5 +1,6 @@
 pub mod analyze;
 pub mod auth;
+pub mod rules;
 pub mod browser;
 pub mod db;
 pub mod export_task;
@@ -11,3 +12,4 @@ pub mod schema;
 pub mod selftest;
 pub mod serve;
 pub mod sync;
+

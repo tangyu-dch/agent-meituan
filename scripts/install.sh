@@ -94,6 +94,20 @@ else
   warn "未找到 resources/schemas，抓取数据集将不可用（仅 request/analyze 可用）"
 fi
 
+RULES_SRC=""
+for candidate in "$SELF_DIR/resources/rules.json" "$SELF_DIR/../resources/rules.json"; do
+  if [ -f "$candidate" ]; then RULES_SRC="$candidate"; break; fi
+done
+if [ -n "$RULES_SRC" ]; then
+  mkdir -p "$BIN_DIR/resources"
+  cp -f "$RULES_SRC" "$BIN_DIR/resources/rules.json"
+  RULES_DIR="$(dirname "$RULES_SRC")"
+  [ -f "$RULES_DIR/rules.local.example.json" ] && cp -f "$RULES_DIR/rules.local.example.json" "$BIN_DIR/resources/rules.local.example.json" 2>/dev/null || true
+  ok "已复制规则库到 $BIN_DIR/resources/rules.json"
+else
+  warn "未找到 resources/rules.json，rules 子命令不可用"
+fi
+
 # 步骤 3/4：安装豆包 Skill
 say ""
 say "==> 步骤 3/4 安装豆包 Skill"
@@ -106,7 +120,9 @@ if [ "$INSTALL_SKILL" = "1" ]; then
     mkdir -p "$SKILL_DIR"
     cp -f "$SKILL_SRC" "$SKILL_DIR/SKILL.md"
     [ -n "$SCHEMA_SRC" ] && cp -Rf "$SCHEMA_SRC" "$SKILL_DIR/resources" 2>/dev/null || true
-    ok "已安装 $SKILL_DIR/SKILL.md"
+    [ -n "$RULES_SRC" ] && cp -f "$RULES_SRC" "$SKILL_DIR/resources/rules.json" 2>/dev/null || true
+    [ -n "$RULES_SRC" ] && cp -f "$(dirname "$RULES_SRC")/rules.local.example.json" "$SKILL_DIR/resources/rules.local.example.json" 2>/dev/null || true
+    ok "已安装 $SKILL_DIR/SKILL.md 与规则库"
   else
     warn "未找到 SKILL.md，跳过技能安装"
   fi

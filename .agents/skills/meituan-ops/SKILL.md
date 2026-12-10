@@ -220,86 +220,45 @@ agent-meituan --json analyze query --input t=./downloads/xxx.csv --sql "SELECT C
 
 已知错误：`code=1003 该账号无此操作权限` 表示当前登录账号没有回复权限（需商家主账号或点评商家版授权），不是签名问题，换账号或去后台开权限。
 
-### 报表口径与经营门店范围（出日报、商品报表或对账前先读）
 
-**先确定账号、业务日期和时区、指标定义、经营门店范围，再计算数字。** 用户提供正确的参考报表时，优先复用其日期、门店名单和指标口径；不能拿账号下所有门店的售卖额直接比较参考报表的核销收益。
+### 口径规则：只认规则库（唯一来源，不按记忆算）
 
-**当前品牌的默认归属规则：门店完整名称必须包含当前品牌名称，否则不计入该品牌统计。**
-
-- 当前品牌取用户明确指定的品牌，不能把账号 Profile 名当作品牌名。尚未确定品牌时先确认统计对象，不猜品牌。
-- 检查官方门店完整名称，不检查商品/套餐名称。例如品牌为“品牌B”，`品牌B动物奶油生日蛋糕（社旗锦汇城店）` 可进入候选名单；`其他品牌（某店）` 即使关联品牌B套餐、在同一账号内或有交易，也默认排除。
-- 参考 Excel 可能只写“社旗锦汇城店”等分店简称。先按门店 ID 或已核实的唯一映射找到完整名称，再应用品牌规则，不能仅因简称不含品牌就误排除；名称缺失或映射不确定时列为待确认，默认不纳入。
-- 默认先筛选“完整名称含品牌”的门店，再与用户的经营门店名单或参考报表门店范围取交集。名称含品牌只满足品牌归属条件，不意味着必定是经营门店，也不取消套餐关联门店和名单外交易的单独核验。
-- 用户明确授权品牌别名或特殊门店归属时，按指定别名/门店 ID 例外处理，并在口径中列出覆盖原因；不能自行用近似名称、拼音或套餐名扩大范围。
-- 名称不含品牌、名称未知及名单外的门店和交易分别保留范围外/待确认清单，写明排除原因，数量与金额不计入当前品牌总计；不删除原始数据，不把名称筛选认定为门店的法律或结算归属。
-
-例如先用官方完整门店 CSV 查询品牌候选门店（`品牌B` 为示例，实际替换为当前品牌；包含匹配不使用会将 `%` / `_` 当通配符的模糊条件）：
+所有业务口径——三分类、规格达标线、品牌例外、四层金额、评价好差评、门店范围、红线、问法路由——都定义在 `resources/rules.json`。本文件不再重复口径正文，出数前先读规则、按规则算。
 
 ```powershell
-agent-meituan analyze query --input stores=./downloads/account_stores_2026-12-09.csv --sql "SELECT account_profile, poi_id, store_name, city_name FROM stores WHERE account_profile = 'PROFILE' AND poi_id != '-1' AND instr(COALESCE(store_name, ''), '品牌B') > 0" --format csv --out ./brand_candidate_stores.csv
+agent-meituan rules list                     # 总览：分类阈值 + 品牌口径 + 问法类型
+agent-meituan rules show --brand <品牌>        # 某品牌生效口径（自动合并默认规则）
+agent-meituan rules show --json              # 完整规则库（含 metrics / red_lines）
+agent-meituan rules detect                   # 当前账号实际登录了哪些品牌（读最新门店档案 CSV）
+agent-meituan rules intent "今天蛋糕卖了多少"    # 问法路由：命中哪个意图、拉哪些数据集、什么步骤
+agent-meituan rules classify --brand <品牌> --input <CSV> --column project_name   # 商品三分类
+agent-meituan rules path                     # 规则库在哪、扩展规则放哪、怎么写
+agent-meituan rules check                    # 改过规则后自检
 ```
 
-交易按账号 + 实际门店 ID 关联该候选名单，再应用经营名单；不能只在订单或套餐名称中搜索品牌。SQL 中的品牌名若含单引号，按 SQL 字面量规则转义。
+硬性要求：
 
-| 要回答的问题 | 数据来源与指标 | 不能替代为 |
-| :--- | :--- | :--- |
-| 某日发生的购买/售卖 | `voucher_sales.buy_time`；售卖额、退款额、净售卖额分别列示 | 当日核销收益、商家实收 |
-| 某日核销/消费的收益 | 官方收益列表，或核实时间与流水符号后的 `income_details`；数量与商家应得 | 当天购买的券数、独立订单数 |
-| 财务汇总 | `profit_details.consume_count`、`due_amount`；`real_payed` 对应财务售价 | 将财务售价称为顾客实付、将商家应得称为利润 |
-| 某日实际到账（银行打款） | `income_details` 付款成功时间 + 付款成功状态；`merchant_income` | 当日核销额、当日售卖额、未结算订单的应得 |
-| 门店有哪些适用套餐 | `projects` + `project_stores` | 门店实际销量、实际核销、经营门店身份 |
-| 门店实际交易涉及哪些商品 | `voucher_sales.product_id/project_name` 或 `income_details.project_external_id/project_name` | 套餐适用清单、由店名猜测的商品 |
+1. 品牌没确定就先 `rules detect` 或问用户，**不能把账号 Profile 名当品牌名**；门店是否计入按 `classification.scope_rule` 与 `scope_notes`。
+2. 金额四层（售卖 / 核销 / 应得 / 到账）按 `metrics.layers` 分别取，命名遵守 `metrics.naming_red_line`，替代关系见 `metrics.forbidden_substitutions`。
+3. 好差评按 `review.rule`（`score > 3.5` 记好评）；`feedback` / `dianping_feedback` 的 start_time / end_time 服务端会忽略，需全量拉回本地按 `add_time` + `score` 筛。
+4. 交易粒度、退订、状态码看 `metrics.trade_notes`；导出与解析的坑看 `metrics.ops_notes`（report_date、到账滞后、income 轮询、xlsx dimension）。
+5. `red_lines` 任意一条命中，宁可回答「未取得」，也不要用相邻口径凑数。
 
-- **经营门店和套餐关联门店分别管理**。`stores` 是账号可见门店，`project_stores` 是套餐适用门店，二者都不是自动纳入经营日报的依据。某门店可能只是为关联套餐而出现；也可能同时经营并有关联套餐，不能只凭存在关联关系就排除。
-- **按账号 + 门店 ID 固定名单**。有用户维护的经营名单或参考报表就使用该名单；只有名称时，先映射真实门店 ID，重名、长短 ID 对不上或品牌名不同的记录列为待确认，不做模糊归并。不要把一次对账的额外门店永久写成黑名单。
-- **名单外的真实交易保留核验**。分别输出名单内汇总、名单外交易和归属未知记录，列出门店 ID/名称、商品名称、数量、金额及排除原因。不能因为门店仅关联套餐就抹掉已发生的交易，也不能默认它属于经营主体。
-- 可维护用户自己的 `store_scope.csv`，列为 `account_profile,poi_id,store_name,scope_type,include_report,reason`。`scope_type` 使用 `operating`（经营）、`package_linked`（套餐关联）或 `unconfirmed`（待确认）；`include_report=1/0` 单独决定是否纳入当前报告。名单需账号和门店 ID 唯一，避免 JOIN 倍增；尚未明确的范围在结果中说明。
-- 购买、核销、收益、退款、采集是不同时间。单日日报显式指定北京时间日界的 `begin_time/end_time`，并给 `profit` 传 `--var report_date=YYYY-MM-DD`。多天按日切片后再汇总；`report_date` 未传时可能是采集日，CSV 文件名和 `synced_at` 也不能充当业务日期。
-- 固定查询输入（优先 `--input alias=具体文件` 或独立采集目录），避免自动选到其他账号的最新文件。`--all-dates` 不会自动消除重叠快照；相同券跨日重新采集时先按账号与券 ID 选择目标快照，再统计。
-- 退款状态会随时间变化，保留采集时刻；原始快照缺失时不能把最新状态当作历史导出时的状态。只有退款总额差异时，不推断具体退款订单。
-- 对账依次核对指标、日期、门店集合、商品/券/订单粒度、金额单位与退款符号，再比较金额。Excel 同一门店可能因蛋糕规格展开多行：门店级数量/金额按日期和门店去重，商品规格级数量/金额另算；不能直接累加重复的门店总额。
-- `analyze report` 是所提供文件的概览，CLI 本身默认不执行品牌名称筛选或套用经营门店名单；本 Skill 必须先完成上述筛选再调用汇总。其 `--date` 不筛选 `voucher_summary`；需要准确日报时，先用只读 SQL 按业务时间和名单筛选，再出表。未取得收益流水时，可以交付售卖分析，但必须标明尚未取得核销收益，不能用 `voucher` 净售卖额补齐。
-- 异步导出超时不算成功；如复用历史已完成文件，要核验账号、文件类型、业务日期区间与任务创建时间，不能只取“最近的文件”。
+### 扩展规则：换品牌、加口径、临时特例都不改代码
 
-### 金额与口径统计硬性限制（出数前必须逐条核对）
+规则库分两层——**基础库**随包发布、升级时整体替换；**扩展库**放在用户目录，升级不会覆盖：
 
-**1. 先判定用户问的是哪一层金额，四层口径严禁互相替代：**
+- 位置：`%APPDATA%\agent-meituan\rules.local.json`（macOS / Linux 为 `~/.config/agent-meituan/rules.local.json`），`agent-meituan rules path` 会打印真实路径并提示写法。
+- 也可用环境变量 `AGENT_MEITUAN_RULES_OVERLAY=<文件>` 临时指定；`AGENT_MEITUAN_RULES_FILE` 是整体替换基础库，仅调试用。
+- 只写要新增或要改的部分，模板见随包 `resources/rules.local.example.json`：
+  - 对象 → 逐字段覆盖，没写的字段保持不变；
+  - 品牌数组按 `name` 匹配、问法数组按 `id` 匹配，同名只覆盖写了字段，新名字直接追加；
+  - 字符串数组做并集去重（往 `global_cake_keywords` 里加一个关键字即可）。
+- 改完先 `rules check`，再用 `rules show --brand <品牌>` 或 `rules intent "..."` 验证；不需要重新编译，也不需要改本文件。
 
-| 层级 | 时间字段 | 数据源 | 金额/数量字段 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| 售卖/购买 | `voucher.buy_time` | `voucher_sales` | `sale_price`、`user_buy_price`、`refund_money` | 当日下单成交，未核销也计入 |
-| 核销/消费 | `voucher.verify_time` 或财务 `consume_count` | `voucher_sales`(`status=3`) / `profit_details` | 数量 | 券已到店核销；笔数优先以 `profit.consume_count` 为准 |
-| 收益/商家应得 | 收益(核销)日 | `profit_details.due_amount` 或 `income_details.merchant_income` | `due_amount` / `merchant_income` | 已扣促销费、服务费、其他费用、退款后的净额 |
-| 实际到账 | `income` 付款成功时间 | `income_details`（付款状态=付款成功） | `merchant_income` | 银行实际打款日，按批次结算、滞后数日，并非每日打款 |
+### 蛋糕品类识别（规则在规则库，别手写复刻）
 
-**2. 商家应得只能取财务净额，禁止用券结算价报应得：**
-- `voucher.settle_price` 是券维度结算价，**未扣除促销费、平台服务费、其他费用**，直接当“商家应得/核销收益”会系统性偏高。
-- 官方商家应得公式（与后台收益列表逐项对齐）：
-  `商家应得 = 售价(real_payed) − 促销费(biz_cost) − 服务费(service_fee) − 其他费用 − 商家承担退款(refund_amount) + 非交易费用`
-- 出数时售价、促销费、服务费、其他费用、退款、商家应得**分别列示**；`profit.due_amount` 已是上游算好的应得净额，直接取用，不要用 `other` 列自行倒推覆盖。
-
-**3. 实际到账口径限制：**
-- 到账必须对齐「付款成功时间」列，不能用当天核销额、当天售卖额代替；到账有延迟、按批次打款，当天核销的订单通常尚未到账、状态为「未结算」。
-- 查某日到账时，导出区间要向前覆盖打款滞后期（消费日早于到账日约 3–5 天）；只拉到账当日的收益区间会漏掉已到账批次。
-- 区间内全部「未结算」时，如实报到账 0 笔 / 0 元，并说明最近一批打款日期；不能把未结算核销额计为到账。
-
-**4. 核销笔数口径限制：**
-- 核销笔数优先采用 `profit_details.consume_count`（财务口径，与后台收益列表数量一致）。
-- `voucher_sales` 券行数、按 `order_no` 去重的独立订单数是另一个粒度；voucher 按**购买时间窗口**拉取，可能漏掉更早购买、当日才核销的券而导致券行数偏少。与财务笔数不一致时以 profit 为准，并注明差异笔数与原因。
-- 一单多券时，券行数 ≠ 订单数；只有用户要“独立订单数”才按 `order_no` 去重。
-
-**5. 命名红线：** 净售卖额、财务售价(`real_payed`)、顾客实付(`user_buy_price`)、商家结算价(`settle_price`)、商家应得(`due_amount`/`merchant_income`)、实际到账，名称不得混用；取不到的口径标注“未取得”，不得用相邻口径补齐。
-
-### 交易粒度、退订和评价计算
-
-1. **评价好差评判定口径（固定规则）**：
-   - **`score > 3.5` 判定为好评**；**`score <= 3.5` 判定为中差评**。
-   - 统计评价明细表（`feedbacks`、`dianping_feedbacks`、`waimai_feedback_reports`）的好评数、中差评数与好评率时，统一使用 `CASE WHEN score > 3.5 THEN 1 ELSE 0 END`。
-2. **订单、券、收益流水与退订分别计数**：
-   - 一单可能多券，收益流水也可能有消费、退款或冲正多行。请求“独立订单数”才按账号和真实 `order_no` 去重；“核销数量”按参考收益报表的数量定义核验，不能直接拿 `COUNT(DISTINCT order_no)` 替代。
-   - 退款可能以状态更新、单独流水或带符号金额出现，不能假定所有接口固定返回两条。先检查流水类型和正负号：已经带负号的退款计入净额后不得再减一次 `merchant_refund`；正数退款字段要确认是否已含在 `merchant_income` 中。部分退款和全额退订单独列示。
-   - `voucher_sales` 的 `SUM(sale_price - refund_money)` 只能命名为“净售卖额”。`status != 4 AND refund_money = 0` 表示“无退款售卖记录”，不是独立订单或所有有效成交（部分退款后可能仍有净额）。
-   - 缺订单号、核销门店、核销时间或商品名称的交易保留“未知/待核验”，不能以当前套餐适用门店或当前商品目录补成历史交易事实。
+分类顺序全部来自 `classification`：先排代金券（`voucher_keywords`）→ 再看全品牌 `global_cake_keywords` 与品牌专属 `cake_keywords` 例外 → 再比 `spec_thresholds`（寸≥4、杯≥6、磅≥1、号≥4）→ 其余归烘焙品。计数注意看 `classification.count_notes`。批量判断直接跑 `agent-meituan rules classify --brand <品牌> --input <CSV> --column project_name`，不要把规则抄进脚本。
 
 ### 门店商品明细与可执行查询
 
@@ -553,3 +512,5 @@ agent-meituan --notify-webhook "$WEBHOOK_URL" --notify-on failure sync --dataset
 | 查询 `income` / `operation_report` 表无数据 | 这类接口是 `download_only: true`（`.xlsx` 原文件） | 查同步返回的 `saved_file` 路径直接交付 `.xlsx` 文件，不用 `db_query` 硬查 |
 | `analyze query` / `db_query` 提示语法或只读受限 | `sql` 内包含 `;` 多句或写操作关键字 | 拆成单条 `SELECT`/`WITH` 查询，去掉多余分号与写操作关键字 |
 | 提示找不到 `agent-meituan` 命令或环境变量未生效 | 安装 CLI / 导入 Skill 后未重启 AI 宿主进程 | 提示用户**完全退出并重启豆包或当前 AI 工具**；也可临时改用 `%USERPROFILE%\.local\bin\agent-meituan.exe`（Windows）绝对路径执行 |
+| `jobs list/status` 报 `10061` 连接被拒 | 本地 `127.0.0.1:8787` 后台服务未启动 | 先 `agent-meituan serve --listen 127.0.0.1:8787 --token <TOKEN> --download-dir ./downloads` 起服务再用 jobs；单账号直连采集不依赖该服务 |
+| `openpyxl` 读 `.xlsx` 行数明显偏少、漏读尾部 | 文件维度声明错误（`dimension` 被写成极小范围） | 加载后先 `ws.reset_dimensions()` 再迭代；或改用 Excel COM 解析，不要按旧 `max_row` 截断 |

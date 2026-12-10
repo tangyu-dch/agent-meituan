@@ -1,0 +1,49 @@
+{
+  "_readme": [
+    "扩展规则示例：复制成 rules.local.json 放到 %APPDATA%\\agent-meituan\\ 下（macOS/Linux 为 ~/.config/agent-meituan/）即可生效。",
+    "只写要新增或要改的部分，其余沿用 resources/rules.json。",
+    "对象逐字段覆盖；品牌数组按 name 匹配、问题类型按 id 匹配；字符串数组做并集去重。",
+    "改完执行 agent-meituan rules check 自检，再用 rules list / rules show --brand 名字 确认。"
+  ],
+  "version": 2,
+
+  "classification": {
+    "spec_thresholds": {
+      "cup": 6
+    },
+    "global_cake_keywords": ["季节限定蛋糕"]
+  },
+
+  "brands": [
+    {
+      "name": "演示新品牌",
+      "aliases": ["演示品牌", "Demo Bakery"],
+      "amount_total_excludes_voucher": true,
+      "cake_keywords": ["私房蛋糕"],
+      "excludes": [
+        {
+          "what": "企业团购订单",
+          "scope": "只统计门店零售"
+        }
+      ],
+      "notes": "示例品牌：金额总额剔除代金券，团购不计入门店口径。"
+    },
+    {
+      "name": "品牌A",
+      "notes": "主力品牌；蛋糕关键字沿用基础规则库，这里只补一句备注。"
+    }
+  ],
+
+  "qa_intents": [
+    {
+      "id": "demo_new_intent",
+      "title": "示例：某品牌专属问题",
+      "examples": ["演示品牌团购卖了多少"],
+      "datasets": ["order_hot_sale"],
+      "steps": ["agent-meituan sync order_hot_sale --var 时间=本周"],
+      "answer_shape": ["团购笔数", "团购金额", "与门店零售的差额"]
+    }
+  ],
+
+  "red_lines": ["新增红线示例：团购订单不得计入门店营业额"]
+}

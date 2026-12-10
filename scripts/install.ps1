@@ -240,6 +240,16 @@ if (Test-Path -LiteralPath $schemasSource -PathType Container) {
     Write-Ok "已复制抓取配置 JSON 到 $cliSchemasTarget"
 }
 
+foreach ($rulesName in @('rules.json','rules.local.example.json')) {
+    $rulesSource = Join-Path $repo "resources\$rulesName"
+    if (Test-Path -LiteralPath $rulesSource -PathType Leaf) {
+        $rulesTarget = Join-Path $InstallDir 'resources'
+        New-Item -ItemType Directory -Force -Path $rulesTarget | Out-Null
+        Copy-Item -LiteralPath $rulesSource -Destination $rulesTarget -Force
+    }
+}
+Write-Ok "已复制规则库 resources\rules.json（业务口径由它统一管理，可扩展）"
+
 if ($NoPath) {
     Write-Note '按要求跳过 PATH 配置'
 }
@@ -265,7 +275,13 @@ else {
         $skillSchemasTarget = Join-Path $skillTarget 'resources\schemas'
         New-Item -ItemType Directory -Force -Path $skillSchemasTarget | Out-Null
         Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $skillSchemasTarget -Force
-        Write-Ok "已安装 $skillTarget\SKILL.md 与 resources\schemas\*.json"
+        foreach ($rulesName in @('rules.json','rules.local.example.json')) {
+            $rulesSource = Join-Path $repo "resources\$rulesName"
+            if (Test-Path -LiteralPath $rulesSource -PathType Leaf) {
+                Copy-Item -LiteralPath $rulesSource -Destination (Join-Path $skillTarget 'resources') -Force
+            }
+        }
+        Write-Ok "已安装 $skillTarget\SKILL.md、resources\schemas\*.json 与 resources\rules.json"
     }
     else {
         Write-Ok "已安装 $skillTarget\SKILL.md"

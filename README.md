@@ -597,6 +597,47 @@ agent-meituan request 'https://ecom.meituan.com/api/example' --signer-url http:/
 
 ---
 
+### `rules`（业务规则库：口径集中管理，可扩展）
+
+三分类判定、规格达标线、品牌例外、四层金额、评价好差评、门店范围、红线与问法路由，全部集中在一个文件 `resources/rules.json` 里。**`SKILL.md` 只是规则的入口**，不再重复口径正文，避免两处写不一致。
+
+```powershell
+agent-meituan rules list                       # 总览：分类阈值 + 品牌口径 + 问法类型
+agent-meituan rules show --brand 品牌A          # 某个品牌生效的口径（自动合并默认规则）
+agent-meituan rules show --json                # 完整规则库（含 metrics / red_lines）
+agent-meituan rules detect                     # 从门店档案 CSV 识别当前账号登录了哪些品牌
+agent-meituan rules intent "上周差评有哪些"       # 问法路由：命中哪个意图、拉哪些数据集、按什么步骤
+agent-meituan rules classify --brand 品牌A --input downloads\voucher_sales.csv --column project_name
+agent-meituan rules path                       # 规则库在哪、扩展文件放哪、合并规则怎么算
+agent-meituan rules check                      # 改完规则自检（重名、阈值、意图缺数据集）
+```
+
+**两层规则，扩展不动代码、不动 SKILL、不用重新编译：**
+
+| 层 | 位置 | 升级时 |
+| :--- | :--- | :--- |
+| 基础库 | 随包安装的 `resources/rules.json` | 整体替换 |
+| 扩展库 | `%APPDATA%\agent-meituan\rules.local.json`（macOS/Linux：`~/.config/agent-meituan/rules.local.json`） | 保留，不覆盖 |
+
+扩展文件只写要改的部分即可，模板见随包 `resources/rules.local.example.json`：
+
+- 对象：逐字段覆盖，未写的字段继承基础库；
+- 品牌数组按 `name`、问法数组按 `id` 匹配，同名只覆盖写到的字段，新名字直接追加；
+- 字符串数组做并集去重（例如往 `global_cake_keywords` 加一个关键字）。
+
+```jsonc
+// rules.local.json：新增一个品牌 + 改一个阈值 + 加一条红线
+{
+  "classification": { "spec_thresholds": { "cup": 8 } },
+  "brands": [{ "name": "新品牌", "aliases": ["新品牌面包"], "amount_total_excludes_voucher": true }],
+  "red_lines": ["新增红线：团购订单不计入门店营业额"]
+}
+```
+
+临时试一套规则用环境变量：`AGENT_MEITUAN_RULES_OVERLAY=<文件>`（叠加）；`AGENT_MEITUAN_RULES_FILE=<文件>`（整体替换，仅调试）。
+
+---
+
 ## 数据抓取、CSV 默认导出与多数据库存储（`sync` / `db`）
 
 在导入有效会话后，可通过 `sync` 命令抓取以下 7 类业务数据集。**`sync` 默认将解析后的结构化数据保存为 CSV 文件（写入 `--csv-dir`，默认 `./downloads/<table>_<YYYY-MM-DD>.csv`，不再默认创建 SQLite）**；当需要入库时，显式传入 `--backend <sqlite|postgres|mysql|clickhouse|mongodb>`、`--dsn <DSN>` 或 `--output db` 即可自动建表并幂等写入目标数据库：

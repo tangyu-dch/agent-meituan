@@ -161,6 +161,7 @@ async fn execute(cli: Cli) -> Result<(String, Vec<ResolvedNotifyRule>, Result<u8
         Commands::Selftest(args) => {
             commands::selftest::run(&profile, &args, cli.json).map(|code| code.clamp(0, 255) as u8)
         }
+        Commands::Rules(args) => commands::rules::run(&args, cli.json).map(|()| 0),
     };
 
     Ok((profile, cli_rules, res))

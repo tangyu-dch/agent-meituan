@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     打包单个分发包：CLI 二进制 + 豆包 Skill + 安装脚本，输出一个 zip。
 
@@ -44,6 +44,9 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 $skillSource = Join-Path $repo '.agents\skills\meituan-ops\SKILL.md'
 $schemasSource = Join-Path $repo 'resources\schemas'
+$rulesFile = Join-Path $repo 'resources\rules.json'
+$rulesExample = Join-Path $repo 'resources\rules.local.example.json'
+if (-not (Test-Path -LiteralPath $rulesFile -PathType Leaf)) { throw "规则库缺失：$rulesFile" }
 $installPs1 = Join-Path $PSScriptRoot 'install.ps1'
 $installCmd = Join-Path $PSScriptRoot 'install.cmd'
 
@@ -67,6 +70,8 @@ if ($SkillOnly) {
     New-Item -ItemType Directory -Force -Path $skillSchemasDst | Out-Null
     Copy-Item -LiteralPath $skillSource -Destination (Join-Path $skillStaging 'SKILL.md') -Force
     Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $skillSchemasDst -Force
+    Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $skillStaging 'resources\rules.json') -Force
+    if (Test-Path -LiteralPath $rulesExample) { Copy-Item -LiteralPath $rulesExample -Destination (Join-Path $skillStaging 'resources\rules.local.example.json') -Force }
 
     $archive = Join-Path $OutputDir 'meituan-ops-skill.zip'
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
@@ -117,6 +122,8 @@ New-Item -ItemType Directory -Force -Path $stagingSchemas | Out-Null
 Copy-Item -LiteralPath $binary -Destination (Join-Path $staging "bin\$exeName") -Force
 Copy-Item -LiteralPath $skillSource -Destination (Join-Path $staging 'SKILL.md') -Force
 Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $stagingSchemas -Force
+Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $staging 'resources\rules.json') -Force
+if (Test-Path -LiteralPath $rulesExample) { Copy-Item -LiteralPath $rulesExample -Destination (Join-Path $staging 'resources\rules.local.example.json') -Force }
 Copy-Item -LiteralPath $installPs1 -Destination (Join-Path $staging 'install.ps1') -Force
 Copy-Item -LiteralPath $installCmd -Destination (Join-Path $staging 'install.cmd') -Force
 

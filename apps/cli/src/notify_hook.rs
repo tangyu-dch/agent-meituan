@@ -193,6 +193,7 @@ pub fn command_label(cmd: &Commands) -> &'static str {
         Commands::Serve(_) => "serve",
         Commands::Mcp(_) => "mcp",
         Commands::Selftest(_) => "selftest",
+        Commands::Rules(_) => "rules",
     }
 }
 

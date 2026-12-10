@@ -130,6 +130,75 @@ pub enum Commands {
     /// Smoke-test every dataset in one shot: rows / elapsed / status per dataset
     #[command(alias = "selftests")]
     Selftest(SelftestArgs),
+
+    /// 规则库：查看分类/品牌/金额口径，识别已登录品牌，按规则给商品分类，问法路由到执行步骤
+    #[command(aliases = ["brand"])]
+    Rules(RulesArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct RulesArgs {
+    #[command(subcommand)]
+    pub command: RulesCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RulesCommand {
+    /// 规则库总览：分类阈值、品牌口径、可回答的问题类型
+    List,
+
+    /// 查看规则库全文（不传品牌）或某个品牌生效的口径
+    Show {
+        /// 品牌名或别名，如 品牌A / 品牌B；省略则输出整份规则库
+        #[arg(long)]
+        brand: Option<String>,
+    },
+
+    /// 从门店档案 CSV 识别当前账号实际登录的品牌
+    Detect {
+        /// 门店档案 CSV（默认取 downloads 下最新的 store_details_*.csv）
+        #[arg(long)]
+        input: Option<PathBuf>,
+
+        /// 品牌列名（默认 brand_name，取不到时自动退回 store_name）
+        #[arg(long, default_value = "brand_name")]
+        column: String,
+
+        /// 只显示前 N 个品牌
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+
+    /// 按品牌口径把商品名分成 蛋糕 / 烘焙品 / 代金券 三类
+    Classify {
+        /// 当前品牌（可省略：省略时只应用全品牌规则）
+        #[arg(long)]
+        brand: Option<String>,
+
+        /// 直接给商品名，可重复
+        #[arg(long = "name", value_name = "商品名")]
+        names: Vec<String>,
+
+        /// 从 CSV 批量读取商品名（如 voucher_sales CSV）
+        #[arg(long)]
+        input: Option<PathBuf>,
+
+        /// CSV 里的商品名列名
+        #[arg(long, default_value = "project_name")]
+        column: String,
+    },
+
+    /// 问法路由：一句话命中规则库里的问题类型，返回要拉的数据集与执行步骤
+    Intent {
+        /// 用户的原始问法，如「今天蛋糕卖了多少」
+        query: String,
+    },
+
+    /// 规则库文件从哪读、扩展规则放哪、怎么写扩展
+    Path,
+
+    /// 规则库自检：品牌是否重名、阈值是否为正、意图是否缺数据集
+    Check,
 }
 
 #[derive(Debug, Args)]
