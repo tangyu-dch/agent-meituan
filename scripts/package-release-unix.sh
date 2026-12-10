@@ -59,7 +59,12 @@ mkdir -p "$STAGE/bin" "$STAGE/resources/schemas"
 cp "$BIN" "$STAGE/bin/agent-meituan"
 chmod +x "$STAGE/bin/agent-meituan"
 cp "$REPO"/resources/schemas/*.json "$STAGE/resources/schemas/"
-cp "$REPO/resources/rules.json" "$STAGE/resources/rules.json"
+# 业务规则库含客户品牌口径，不进仓库；存在才随包（本地打包带上，CI 构建不带）
+if [ -f "$REPO/resources/rules.json" ]; then
+  cp "$REPO/resources/rules.json" "$STAGE/resources/rules.json"
+else
+  echo "警告：未找到 resources/rules.json，本次包内不含业务规则库"
+fi
 cp "$REPO/resources/skill-clients.json" "$STAGE/resources/skill-clients.json"
 [ -f "$REPO/resources/rules.local.example.json" ] && cp "$REPO/resources/rules.local.example.json" "$STAGE/resources/"
 cp "$REPO/.agents/skills/meituan-ops/SKILL.md" "$STAGE/SKILL.md"

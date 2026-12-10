@@ -622,7 +622,7 @@ agent-meituan request 'https://ecom.meituan.com/api/example' --signer-url http:/
 
 三分类判定、规格达标线、品牌例外、四层金额、评价好差评、门店范围、红线与问法路由，全部集中在一个文件 `resources/rules.json` 里。**`SKILL.md` 只是规则的入口**，不再重复口径正文，避免两处写不一致。
 
-> 规则库属于客户业务口径（含真实品牌名），**不进公开仓库**：源码仓库里没有该文件，发布包里才带；本地开发把它放在 `resources/rules.json`，或通过 `AGENT_MEITUAN_RULES_FILE` 指定路径。CI 构建时从 Secret `RULES_JSON_B64` 注入。
+> 规则库属于客户业务口径（含真实品牌名），**不进公开仓库**：源码仓库里没有该文件；GitHub 发布包同样不含，只有本地打包（`scripts/package-release.ps1` / `package-release-unix.sh`）在你机器上存在 `resources/rules.json` 时才会打进包里。使用时可把规则文件放到 `<安装目录>/resources/rules.json`，或用 `AGENT_MEITUAN_RULES_FILE` 指定路径，也可只写自己的叠加层 `%APPDATA%\agent-meituan\rules.local.json`。
 
 ```powershell
 agent-meituan rules list                       # 总览：分类阈值 + 品牌口径 + 问法类型

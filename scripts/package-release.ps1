@@ -47,7 +47,10 @@ $schemasSource = Join-Path $repo 'resources\schemas'
 $rulesFile = Join-Path $repo 'resources\rules.json'
 $rulesExample = Join-Path $repo 'resources\rules.local.example.json'
 $skillClients = Join-Path $repo 'resources\skill-clients.json'
-if (-not (Test-Path -LiteralPath $rulesFile -PathType Leaf)) { throw "规则库缺失：$rulesFile" }
+$hasRules = Test-Path -LiteralPath $rulesFile -PathType Leaf
+if (-not $hasRules) {
+    Write-Warning "未找到 $rulesFile —— 本次包内不含业务规则库（CI 构建即如此）。需要带上规则库时，请先把它放回 resources\rules.json 再打包。"
+}
 $installPs1 = Join-Path $PSScriptRoot 'install.ps1'
 $installCmd = Join-Path $PSScriptRoot 'install.cmd'
 
@@ -71,7 +74,7 @@ if ($SkillOnly) {
     New-Item -ItemType Directory -Force -Path $skillSchemasDst | Out-Null
     Copy-Item -LiteralPath $skillSource -Destination (Join-Path $skillStaging 'SKILL.md') -Force
     Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $skillSchemasDst -Force
-    Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $skillStaging 'resources\rules.json') -Force
+    if ($hasRules) { Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $skillStaging 'resources\rules.json') -Force }
     if (Test-Path -LiteralPath $rulesExample) { Copy-Item -LiteralPath $rulesExample -Destination (Join-Path $skillStaging 'resources\rules.local.example.json') -Force }
 
     $archive = Join-Path $OutputDir 'meituan-ops-skill.zip'
@@ -123,7 +126,7 @@ New-Item -ItemType Directory -Force -Path $stagingSchemas | Out-Null
 Copy-Item -LiteralPath $binary -Destination (Join-Path $staging "bin\$exeName") -Force
 Copy-Item -LiteralPath $skillSource -Destination (Join-Path $staging 'SKILL.md') -Force
 Copy-Item -Path (Join-Path $schemasSource '*.json') -Destination $stagingSchemas -Force
-Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $staging 'resources\rules.json') -Force
+if ($hasRules) { Copy-Item -LiteralPath $rulesFile -Destination (Join-Path $staging 'resources\rules.json') -Force }
 if (Test-Path -LiteralPath $rulesExample) { Copy-Item -LiteralPath $rulesExample -Destination (Join-Path $staging 'resources\rules.local.example.json') -Force }
 if (Test-Path -LiteralPath $skillClients) { Copy-Item -LiteralPath $skillClients -Destination (Join-Path $staging 'resources\skill-clients.json') -Force }
 Copy-Item -LiteralPath $installPs1 -Destination (Join-Path $staging 'install.ps1') -Force

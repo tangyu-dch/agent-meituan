@@ -181,8 +181,11 @@ impl Rules {
             .into_iter()
             .find(|p| p.is_file())
             .context(
-                "未找到 rules.json（规则库）。请确认已随包安装 resources/rules.json，\
-                 或用环境变量 AGENT_MEITUAN_RULES_FILE=<路径> 指定",
+                "未找到 rules.json（业务规则库）。规则库属于客户口径，不随 GitHub 发布的包分发：\n\
+                 1) 有规则文件时，放到 <安装目录>\\resources\\rules.json，或\n\
+                 2) 用环境变量 AGENT_MEITUAN_RULES_FILE=<规则文件路径> 指定，或\n\
+                 3) 在 %APPDATA%\\agent-meituan\\rules.local.json 里写你自己的规则（叠加层，格式见 rules.local.example.json）\n\
+                 本地打包（scripts\\package-release.ps1）会把规则库一起打进包里。",
             )?;
         let text = fs::read_to_string(&base_path)
             .with_context(|| format!("读取规则库失败：{}", base_path.display()))?;
