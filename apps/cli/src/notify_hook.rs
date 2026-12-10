@@ -197,6 +197,7 @@ pub fn command_label(cmd: &Commands) -> &'static str {
             Commands::Skill(_) => "skill",
             Commands::Doctor(_) => "doctor",
             Commands::Cache(_) => "cache",
+            Commands::Update(_) => "update",
     }
 }
 

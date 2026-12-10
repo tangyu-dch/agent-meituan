@@ -15,3 +15,4 @@ pub mod selftest;
 pub mod serve;
 pub mod skill;
 pub mod sync;
+pub mod update;

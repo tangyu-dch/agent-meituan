@@ -674,6 +674,25 @@ agent-meituan --json cache status                  # 结构化，便于接监控
 
 清理规则：先删「超过年限」的文件；若总量仍超阈值，从最老的开始删到阈值以下。`session.json`、`rules.json`、`*.db`、`downloads\.batch_state\` 属不可再生数据，工具内置保护，永不参与清理；盘符根目录与用户主目录会被拒绝执行。
 
+### `update`（自更新：只换程序和抓取配置，规则库与会话不动）
+
+从 GitHub Release 取当前平台的包，校验 SHA256 后替换。**替换范围**：可执行文件、`resources/schemas/*.json`、`SKILL.md`、`skill-clients.json`、安装脚本；**永不触碰**：`rules.json`、`rules.local*.json`、`session.json`、`*.db`、`downloads/`。
+
+```powershell
+agent-meituan update --check          # 只看有没有新版，不动任何文件
+agent-meituan update                  # 演练：列出将替换/保留的内容
+agent-meituan update --yes            # 真正执行
+agent-meituan update --yes --force    # 同版本也覆盖重装（修复受损安装）
+agent-meituan update --yes --no-skill # 只换程序与配置，不刷新客户端技能
+agent-meituan update --tag v0.3.2     # 回退/固定到指定版本（--version 为别名）
+```
+
+- 资产按平台自动选择：`windows-x64`(zip)、`macos-arm64`/`macos-x64`(tar.gz)、`linux-x64-musl`(tar.gz)。
+- 校验：下载后比对发布页的 `SHA256SUMS`，不一致直接中止，一个文件都不会被替换；拿不到校验文件时明确提示“未做哈希校验”。
+- 限流兜底：GitHub API 403/限流时自动改走发布页重定向取版本号，再按命名规则拼下载地址；设置 `GH_TOKEN` 可提高额度。
+- Windows 上正在运行的程序无法直接覆盖：先改名为 `agent-meituan.exe.old` 再落新文件，下次更新时清理。
+- 更新完建议跑一次 `agent-meituan doctor`。
+
 ### `doctor`（一条命令看清能不能用）
 
 排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。

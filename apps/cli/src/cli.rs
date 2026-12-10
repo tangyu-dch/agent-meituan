@@ -143,6 +143,40 @@ pub enum Commands {
 
     /// 缓存治理：看下载数据占了多少盘，按「超过 10G 或超过一年」清理
     Cache(CacheArgs),
+
+    /// 自更新：从 GitHub 拉当前平台的包，只替换程序 / 抓取配置 / SKILL.md，规则库与会话不动
+    Update(UpdateArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct UpdateArgs {
+    /// 只检查有没有新版本，不下载、不改动
+    #[arg(long)]
+    pub check: bool,
+
+    /// 真正执行替换（不加只演练，列出将被替换/保留的内容）
+    #[arg(long = "yes")]
+    pub yes: bool,
+
+    /// 与远端同版本也强制覆盖重装
+    #[arg(long)]
+    pub force: bool,
+
+    /// 指定发版 tag（默认取最新一次发布），如 v0.3.3
+    #[arg(long = "tag", visible_alias = "version")]
+    pub tag: Option<String>,
+
+    /// 不更新 resources/schemas 抓取配置
+    #[arg(long)]
+    pub no_schemas: bool,
+
+    /// 不刷新各 AI 客户端的技能目录
+    #[arg(long)]
+    pub no_skill: bool,
+
+    /// 覆盖发布仓库（fork / 内网镜像），默认 tangyu-dch/agent-meituan
+    #[arg(long)]
+    pub repo: Option<String>,
 }
 
 #[derive(Debug, Args)]

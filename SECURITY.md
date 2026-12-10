@@ -4,7 +4,7 @@
 
 请**不要**通过公开 Issue 报告安全漏洞。任选一种私密渠道：
 
-- 邮件：`<在此填写安全联系邮箱>`
+- 邮件：`tangyu.dch@gmail.com`
 - 或 GitHub 仓库页 → **Security** → **Report a vulnerability**（私密披露）
 
 请在报告中包含：受影响版本（`agent-meituan --version`）、复现步骤、影响面判断（是否能读取他人数据 / 是否泄露凭据 / 是否能未授权发请求）。
