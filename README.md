@@ -695,7 +695,9 @@ agent-meituan update --tag v0.3.2     # 回退/固定到指定版本（--version
 
 ### `doctor`（一条命令看清能不能用）
 
-排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。
+排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、Python / pip 运行环境、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。
+
+> 数据分析、Excel 解析与出图依赖 **Python 3.9+**；doctor 未检测到 Python 时会给 WARN 并直接给出各系统的安装命令（Windows `winget install -e --id Python.Python.3.12`、macOS `brew install python@3.12`、Linux `apt install python3 python3-pip`）。
 
 ```powershell
 agent-meituan doctor           # 人读格式
@@ -705,7 +707,9 @@ agent-meituan --json doctor    # 结构化输出，便于脚本判断
 输出形如：
 
 ```
-[OK  ] 构建           agent-meituan 0.3.0（windows-x86_64，release 构建）
+[OK  ] 构建           agent-meituan 0.3.3（windows-x86_64，release 构建）
+[OK  ] Python       Python 3.13.16（命令：python）
+[OK  ] pip          pip 25.0.1 from ...\Python312\Lib\site-packages\pip (python 3.12)
 [OK  ] 本地加签         已内置本地 mtgsig 加签（本次构建包含私有加签模块），所有接口默认带签发送
 [INFO] 签名服务         未配置远程签名服务（本地加签已可用，无需配置）
 [OK  ] 登录会话         账号 kaidianbao-import：ok，cookie 19/20 有效，剩余 约 63 天 19 小时

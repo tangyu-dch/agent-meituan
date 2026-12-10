@@ -142,6 +142,39 @@ description: >-
 
 ## 四、端到端完整闭环 SOP（按序推进，不跳步）
 
+### 第 0 步：环境自检（每次都做，Python 属于必装项）
+
+开始任何取数/分析前，先跑一条命令看清环境，不要凭猜测判断“能不能用”：
+
+```powershell
+agent-meituan doctor            # 人读
+agent-meituan --json doctor     # 机器可读，判断 exit_code
+```
+
+退出码：`0` 正常、`3` 有警告（能用但要注意）、`2` 有阻断（先修）。检查项含构建信息、**Python / pip**、本地加签、签名服务、登录会话、抓取配置、规则库、客户端注册表、技能安装。
+
+**Python 是默认必装的运行环境**（CSV/Excel 解析、指标计算、出图都靠它），doctor 报 `Python` 为 WARN 时按下面装好再继续：
+
+| 系统 | 安装命令 |
+| :--- | :--- |
+| Windows | `winget install -e --id Python.Python.3.12`（装完重开终端；或到 python.org 安装时勾选 Add to PATH） |
+| macOS | `brew install python@3.12` |
+| Linux | `sudo apt install -y python3 python3-pip`（或 `dnf install python3 python3-pip`） |
+
+装完验证并补齐分析常用库：
+
+```powershell
+python --version          # 需要 3.9+
+python -m pip install -U pandas openpyxl matplotlib
+agent-meituan doctor      # 回到 OK 再开始取数
+```
+
+约定：
+- **不要替用户乱装环境**：先展示 doctor 结果和安装命令，用户确认后执行；装完必须重跑 `doctor` 验证。
+- `pip` 缺失时用 `python -m ensurepip --upgrade` 自举，不要用 `easy_install` 之类的老办法。
+- Linux 服务器没有桌面环境时，Python 与 pip 属于必装；缺了只做取数不做分析是可以的，但要明确告知用户“本次不产出图表”。
+- 系统里有多个 Python（`python` / `python3` / `py`）时，以 `python --version` 为准；依赖要装在与运行分析相同的解释器里。
+
 ### 第 1 步：账号与会话验活（人工边界保护）
 - 先执行 `auth_list` 与 `auth_check`（建议 `warn_before=24`）。
 - **遇到 `valid=false` / `exit_code=2` / `session_expired=true`**：

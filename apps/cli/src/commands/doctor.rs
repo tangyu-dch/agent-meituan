@@ -356,8 +356,103 @@ fn check_skills() -> Check {
     }
 }
 
+/// 运行宿主命令并取版本串（`python --version` 新旧版本输出可能落在 stdout 或 stderr）
+fn probe_version(cmd: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(cmd).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let text = if stdout.is_empty() {
+        String::from_utf8_lossy(&out.stderr).trim().to_string()
+    } else {
+        stdout
+    };
+    if text.is_empty() { None } else { Some(text) }
+}
+
+/// 从任意版本串里取 (major, minor, patch)
+fn parse_semver(text: &str) -> Option<(u64, u64, u64)> {
+    let token = text
+        .split_whitespace()
+        .find(|t| t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false))?;
+    let mut it = token.split('.');
+    let major = it.next()?.trim_matches(|c: char| !c.is_ascii_digit()).parse().ok()?;
+    let minor = it.next().unwrap_or("0").parse().unwrap_or(0);
+    let patch = it
+        .next()
+        .unwrap_or("0")
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+fn python_install_hint() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "winget install -e --id Python.Python.3.12（或到 python.org 装 3.12，安装时勾选 Add to PATH）"
+    } else if cfg!(target_os = "macos") {
+        "brew install python@3.12"
+    } else {
+        "sudo apt install -y python3 python3-pip（或 dnf install python3 python3-pip）"
+    }
+}
+
+/// 运行环境：Python 3.9+ 与 pip。CLI 取数不依赖 Python，但数据分析、Excel 解析与出图依赖它，
+/// 所以默认要求安装；缺失只报 WARN，不阻断取数。
+fn check_env() -> Vec<Check> {
+    let mut out = Vec::new();
+
+    let python = ["python", "python3", "py"]
+        .into_iter()
+        .find_map(|bin| probe_version(bin, &["--version"]).map(|v| (bin, v)));
+
+    match python {
+        Some((bin, version)) => {
+            let level = match parse_semver(&version) {
+                Some((major, minor, _)) if major >= 3 && minor >= 9 => Level::Ok,
+                Some((major, _, _)) if major >= 3 => Level::Warn,
+                _ => Level::Warn,
+            };
+            let detail = if level == Level::Ok {
+                format!("{version}（命令：{bin}）")
+            } else {
+                format!("{version} 版本偏低，建议 3.9+；升级：{}", python_install_hint())
+            };
+            out.push(Check::new("Python", level, detail));
+        }
+        None => out.push(Check::new(
+            "Python",
+            Level::Warn,
+            format!(
+                "未检测到 Python。数据分析 / Excel 解析 / 出图需要它，请安装后重跑自检：{}",
+                python_install_hint()
+            ),
+        )),
+    }
+
+    // pip 只做提示：能确认就 OK，查不到给 INFO，避免误报 FAIL
+    let pip = ["pip", "pip3"]
+        .into_iter()
+        .find_map(|bin| probe_version(bin, &["--version"]));
+    let pip_via_module = probe_version("python", &["-m", "pip", "--version"]);
+    match pip.or(pip_via_module) {
+        Some(v) => out.push(Check::new("pip", Level::Ok, v)),
+        None => out.push(Check::new(
+            "pip",
+            Level::Info,
+            "未检测到 pip（装 Python 时通常会一并带上；需要时运行 python -m ensurepip --upgrade）",
+        )),
+    }
+
+    out
+}
+
 pub fn run(_args: &DoctorArgs, json_out: bool) -> Result<u8> {
     let mut checks = vec![check_build()];
+    checks.extend(check_env());
     checks.extend(check_signer());
     checks.push(check_session());
     checks.extend(check_resources());
