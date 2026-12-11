@@ -242,14 +242,14 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) -> Re
         Ok(ApiReply::Json(status, reason, val)) => {
             write_json_response(&mut stream, status, reason, &val).await?;
         }
-        Ok(ApiReply::Binary(filename, bytes)) => {
+        Ok(ApiReply::BinaryFile(filename, mut file, len)) => {
             let hdr = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"{}\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 filename.replace('"', ""),
-                bytes.len()
+                len
             );
             stream.write_all(hdr.as_bytes()).await?;
-            stream.write_all(&bytes).await?;
+            tokio::io::copy(&mut file, &mut stream).await?;
         }
         Err(err) => {
             write_json_response(
@@ -266,7 +266,7 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) -> Re
 
 enum ApiReply {
     Json(u16, &'static str, Value),
-    Binary(String, Vec<u8>),
+    BinaryFile(String, tokio::fs::File, u64),
 }
 
 async fn dispatch_api(req: &ParsedHttpRequest, state: &ServerState) -> Result<ApiReply> {
@@ -806,15 +806,25 @@ fn api_get_download(dir: &Path, raw_name: &str) -> Result<ApiReply> {
         bail!("invalid download filename '{raw_name}'");
     }
     let path = dir.join(raw_name);
-    if !path.is_file() {
+    let metadata = match fs::symlink_metadata(&path) {
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    if !metadata.is_some_and(|metadata| metadata.file_type().is_file()) {
         return Ok(ApiReply::Json(
             404,
             "Not Found",
             json!({"ok": false, "error": format!("file '{raw_name}' not found")}),
         ));
     }
-    let bytes = fs::read(&path)?;
-    Ok(ApiReply::Binary(raw_name.to_string(), bytes))
+    let file = fs::File::open(&path)?;
+    let len = file.metadata()?.len();
+    Ok(ApiReply::BinaryFile(
+        raw_name.to_string(),
+        tokio::fs::File::from_std(file),
+        len,
+    ))
 }
 
 #[derive(Deserialize)]

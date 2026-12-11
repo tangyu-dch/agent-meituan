@@ -31,6 +31,17 @@ fn default_timeout() -> u64 {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+struct StoreScopeEntry {
+    profile: String,
+    poi_id: String,
+    store_name: String,
+    #[serde(default)]
+    brand_name: Option<String>,
+    #[serde(default = "default_true")]
+    include_report: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct JobRequest {
     profiles: Vec<String>,
     sync: SyncApiReq,
@@ -42,6 +53,8 @@ pub(crate) struct JobRequest {
     poll_interval_ms: u64,
     #[serde(default = "default_timeout")]
     export_timeout_secs: u64,
+    #[serde(default)]
+    store_scope: Vec<StoreScopeEntry>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -75,6 +88,18 @@ struct JobSnapshot {
     accounts: Vec<AccountState>,
 }
 
+#[derive(Deserialize)]
+struct PruneRequest {
+    #[serde(default = "default_retention_days")]
+    older_than_days: u64,
+    #[serde(default)]
+    confirm: bool,
+}
+
+fn default_retention_days() -> u64 {
+    30
+}
+
 struct ActiveJob {
     cancel: watch::Sender<bool>,
     profiles: Vec<String>,
@@ -85,6 +110,7 @@ pub(crate) struct JobManager {
     active: Mutex<HashMap<String, ActiveJob>>,
     acquisition: Arc<Semaphore>,
     network: Arc<Semaphore>,
+    analysis: Arc<Semaphore>,
 }
 
 /// Replace rather than partially overwrite state, so interrupted writes do not
@@ -105,6 +131,7 @@ impl JobManager {
             active: Mutex::new(HashMap::new()),
             acquisition: Arc::new(Semaphore::new(1)),
             network: Arc::new(Semaphore::new(4)),
+            analysis: Arc::new(Semaphore::new(2)),
         })
     }
 
@@ -128,6 +155,58 @@ impl JobManager {
         Ok(snapshot)
     }
 
+    fn prune(&self, request: PruneRequest) -> Result<Value> {
+        if request.older_than_days == 0 || request.older_than_days > 3650 {
+            bail!("older_than_days must be in 1..=3650");
+        }
+        let cutoff = now_epoch_secs() - (request.older_than_days as f64 * 86_400.0);
+        let active = self.active.lock().unwrap();
+        let mut candidates = Vec::new();
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if active.contains_key(&id) {
+                continue;
+            }
+            let Ok(snapshot) = (|| -> Result<JobSnapshot> {
+                Ok(serde_json::from_slice(&fs::read(
+                    self.dir(&id)?.join("state.json"),
+                )?)?)
+            })() else {
+                continue;
+            };
+            if matches!(snapshot.status.as_str(), "completed" | "cancelled")
+                && snapshot.updated_at < cutoff
+            {
+                candidates.push((id, snapshot.updated_at));
+            }
+        }
+        let mut removed = Vec::new();
+        if request.confirm {
+            for (id, _) in &candidates {
+                let root = self.root.canonicalize()?;
+                let target = self.dir(id)?.canonicalize()?;
+                if target != root.join(id) {
+                    bail!("refusing to prune a job outside its expected directory");
+                }
+                fs::remove_dir_all(&target)?;
+                removed.push(id.clone());
+            }
+        }
+        Ok(json!({
+            "ok": true,
+            "dry_run": !request.confirm,
+            "older_than_days": request.older_than_days,
+            "candidates": candidates.iter().map(|(id, updated_at)| json!({"id": id, "updated_at": updated_at})).collect::<Vec<_>>(),
+            "removed": removed,
+        }))
+    }
+
     pub async fn handle(
         self: &Arc<Self>,
         method: &str,
@@ -139,6 +218,17 @@ impl JobManager {
             .trim_start_matches("/api/v1/jobs")
             .trim_start_matches('/');
         match (method, rest) {
+            ("POST", "prune") => {
+                let request: PruneRequest = if body.is_empty() {
+                    PruneRequest {
+                        older_than_days: default_retention_days(),
+                        confirm: false,
+                    }
+                } else {
+                    serde_json::from_slice(body).context("invalid prune request")?
+                };
+                Ok((200, self.prune(request)?))
+            }
             ("POST", "") => {
                 let mut request: JobRequest =
                     serde_json::from_slice(body).context("invalid job plan")?;
@@ -223,18 +313,24 @@ impl JobManager {
             }
             ("POST", rest) if rest.ends_with("/resume") => {
                 let id = rest.trim_end_matches("/resume");
-                let mut snapshot = self.snapshot(id)?;
+                let mut active = self.active.lock().unwrap();
+                if active.contains_key(id) {
+                    bail!("job is already running");
+                }
+                let state_path = self.dir(id)?.join("state.json");
+                let mut snapshot: JobSnapshot =
+                    serde_json::from_slice(&fs::read(&state_path).context("job not found")?)?;
                 if matches!(snapshot.status.as_str(), "completed" | "queued" | "running") {
                     bail!("job is completed or already running");
                 }
                 let mut request: JobRequest =
                     serde_json::from_slice(&fs::read(self.dir(id)?.join("request.json"))?)?;
                 let targets = prepare_targets(&mut request, state)?;
-                let mut active = self.active.lock().unwrap();
                 check_profiles_available(&active, &request.profiles)?;
                 let (cancel, rx) = watch::channel(false);
                 snapshot.status = "queued".into();
-                write_json(&self.dir(id)?.join("state.json"), &snapshot)?;
+                snapshot.updated_at = now_epoch_secs();
+                write_json(&state_path, &snapshot)?;
                 active.insert(
                     id.to_string(),
                     ActiveJob {
@@ -314,6 +410,7 @@ impl JobManager {
     ) -> Result<()> {
         progress.update(|s| s.status = "running".into());
         let mut analysis = JoinSet::new();
+        let analysis_limit = Arc::clone(&self.analysis);
         for (a, profile) in request.profiles.iter().enumerate() {
             if progress.snapshot.lock().unwrap().accounts[a].status == "completed" {
                 continue;
@@ -365,12 +462,24 @@ impl JobManager {
             let progress = Arc::clone(progress);
             let analyze = request.analyze;
             let date = request.date.clone();
+            let store_scope = request.store_scope.clone();
+            let analysis_limit = Arc::clone(&analysis_limit);
             analysis.spawn(async move {
                 progress.update(|s| s.accounts[a].status = "waiting_export".into());
                 while let Some(result) = exports.join_next().await {
                     result.context("export worker failed")?;
                 }
-                finish_account(a, analyze, date.as_deref(), &job_dir, &progress).await
+                let _permit = analysis_limit.acquire().await?;
+                progress.update(|s| s.accounts[a].status = "analyzing".into());
+                finish_account(
+                    a,
+                    analyze,
+                    date.as_deref(),
+                    &store_scope,
+                    &job_dir,
+                    &progress,
+                )
+                .await
             });
         }
         while let Some(result) = analysis.join_next().await {
@@ -516,6 +625,7 @@ async fn finish_account(
     a: usize,
     analyze: bool,
     date: Option<&str>,
+    store_scope: &[StoreScopeEntry],
     job_dir: &Path,
     progress: &JobProgress,
 ) -> Result<()> {
@@ -527,7 +637,7 @@ async fn finish_account(
         });
         return Ok(());
     }
-    let inputs: Vec<String> = account
+    let mut inputs: Vec<String> = account
         .targets
         .iter()
         .filter_map(|t| t.result.as_ref())
@@ -536,6 +646,27 @@ async fn finish_account(
         .filter_map(|r| r["file"].as_str())
         .map(str::to_string)
         .collect();
+    if !store_scope.is_empty() {
+        let rows: Vec<&StoreScopeEntry> = store_scope
+            .iter()
+            .filter(|entry| entry.profile == account.profile)
+            .filter(|entry| entry.include_report)
+            .collect();
+        if rows.is_empty() {
+            progress.update(|s| {
+                s.accounts[a].status = "failed".into();
+                s.accounts[a].error =
+                    Some("未提供该账号的经营门店白名单；拒绝生成未筛选报表".into());
+            });
+            return Ok(());
+        }
+        let scope_path = job_dir
+            .join("accounts")
+            .join(&account.profile)
+            .join("store_scope.json");
+        write_json(&scope_path, &rows)?;
+        inputs.push(format!("store_scope={}", scope_path.display()));
+    }
     if analyze && !inputs.is_empty() {
         progress.update(|s| s.accounts[a].status = "analyzing".into());
         let dir = job_dir.join("accounts").join(&account.profile);
@@ -611,6 +742,21 @@ fn prepare_targets(request: &mut JobRequest, state: &ServerState) -> Result<Vec<
         || !(1..=86_400).contains(&request.export_timeout_secs)
     {
         bail!("poll_interval_ms must be 1000..300000; export_timeout_secs must be 1..86400");
+    }
+    let mut scope_keys = HashSet::new();
+    for entry in &request.store_scope {
+        if !request
+            .profiles
+            .iter()
+            .any(|profile| profile == &entry.profile)
+            || entry.poi_id.trim().is_empty()
+            || entry.store_name.trim().is_empty()
+        {
+            bail!("store_scope rows require a selected profile, poi_id and full store_name");
+        }
+        if !scope_keys.insert((entry.profile.as_str(), entry.poi_id.as_str())) {
+            bail!("store_scope contains duplicate profile/poi_id rows");
+        }
     }
     if request.sync.output.as_deref().is_some_and(|o| o != "csv") || request.sync.confirm {
         bail!("background analysis jobs require CSV output and read-only targets");
@@ -748,6 +894,17 @@ pub async fn run_cli(args: &JobsArgs) -> Result<()> {
             Some(serde_json::from_slice::<Value>(&fs::read(plan)?)?),
         ),
         JobsCommand::List => (reqwest::Method::GET, "/api/v1/jobs".into(), None),
+        JobsCommand::Prune {
+            older_than_days,
+            confirm,
+        } => (
+            reqwest::Method::POST,
+            "/api/v1/jobs/prune".into(),
+            Some(json!({
+                "older_than_days": older_than_days,
+                "confirm": confirm,
+            })),
+        ),
         JobsCommand::Status { id } | JobsCommand::Cancel { id } | JobsCommand::Resume { id } => {
             if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
                 bail!("invalid job id");

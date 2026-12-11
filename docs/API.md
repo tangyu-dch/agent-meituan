@@ -285,7 +285,7 @@ Authorization: Bearer <TOKEN>
 | `POST /api/v1/jobs/{id}/cancel` | 停止本地任务；上游生成可能仍继续 |
 | `POST /api/v1/jobs/{id}/resume` | 跳过成功目标，继续查询保存的导出任务；不会重复提交已保存 taskId 的导出 |
 
-服务退出后任务停止，重启后显示 `interrupted`，需要显式恢复。提交结果未知会阻止自动重发，需先核实上游任务；缺 taskId 不再使用任意历史文件。状态 `waiting_export` 不等于无数据，`failed` 不等于完整采集。当前自动报告是单账号文件概览，品牌、经营名单仍需过滤；XLSX 仅下载，需另行读取分析。
+服务退出后任务停止，重启后显示 `interrupted`，需要显式恢复。提交结果未知会阻止自动重发，需先核实上游任务；缺 taskId 不再使用任意历史文件。状态 `waiting_export` 不等于无数据，`failed` 不等于完整采集。当前自动报告默认是单账号文件概览；提供 `store_scope` 名单后按品牌和经营范围筛选并列出审计；XLSX 仅下载，需另行读取分析。
 
 CLI 对应 `jobs submit --plan plan.json`、`jobs list`、`jobs status ID`、`jobs cancel ID`、`jobs resume ID`，使用 `--server` / `AGENT_MEITUAN_API_URL` 和 `--token` / `AGENT_MEITUAN_API_TOKEN` 连接独立常驻的 `serve`。
 
@@ -615,3 +615,17 @@ curl -X POST http://127.0.0.1:8787/mcp \
 ```
 
 用于豆包等远程连接器时，需要自行部署公网 HTTPS 反向代理，并在连接器中配置 HTTPS `/mcp` 地址及 Bearer Token。不要将无鉴权的服务暴露到公网。
+
+### 后台任务范围和历史清理
+
+`POST /api/v1/jobs` 可带 `store_scope` 数组，例如：
+
+```json
+{"profile":"账号A","poi_id":"001","store_name":"卡萨米亚（某某店）","brand_name":"卡萨米亚","include_report":true}
+```
+
+上例为数组中的一项；提供名单时每个所选账号都须有记录。`include_report` 默认 true；提供 `brand_name` 后还要求完整门店名包含品牌。报告列出纳入/排除门店与无法筛选的表；无名单时不宣称已做品牌筛选。最多同时分析 2 个账号，单文件默认上限 64 MiB，可用 `AGENT_MEITUAN_MAX_ANALYSIS_BYTES` 配置。XLSX/XLS 仍需外部读取。
+
+`POST /api/v1/jobs/prune` 请求：`{"older_than_days":30,"confirm":false}`，保留期范围 1–3650 天。默认只预览，返回 `dry_run`、`candidates`（id/updated_at）和 `removed`；`confirm:true` 才删除。只清理过期 completed/cancelled 任务，保护运行、失败和中断任务。CLI 对应 `jobs prune --older-than-days 30 [--yes]`。普通 `cache clean` 保护整个 `.jobs`，不会删除恢复数据。
+
+下载接口以文件流输出；不存在的文件返回 404，不将整个文件读进内存。

@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
-use crate::cli::{CacheArgs, CacheCommand, CacheStatusArgs, CacheCleanArgs};
+use crate::cli::{CacheArgs, CacheCleanArgs, CacheCommand, CacheStatusArgs};
 
 const DAY: u64 = 86_400;
 
@@ -71,14 +71,17 @@ fn age_days(modified: SystemTime) -> u64 {
 
 /// 递归收集文件（跳过 .git 与符号链接）
 fn collect(root: &Path, out: &mut Vec<FileInfo>) -> Result<()> {
-    let entries = fs::read_dir(root)
-        .with_context(|| format!("读取目录失败：{}", root.display()))?;
+    let entries =
+        fs::read_dir(root).with_context(|| format!("读取目录失败：{}", root.display()))?;
     for entry in entries {
         let entry = entry?;
         let path = entry.path();
         let meta = entry.metadata()?;
         if meta.is_dir() {
-            if path.file_name().and_then(|n| n.to_str()) == Some(".git") {
+            if matches!(
+                path.file_name().and_then(|n| n.to_str()),
+                Some(".git" | ".jobs")
+            ) {
                 continue;
             }
             collect(&path, out)?;
@@ -100,14 +103,24 @@ fn is_protected(path: &Path) -> bool {
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if matches!(name.as_str(), "session.json" | "rules.json" | "rules.local.json") {
+    if matches!(
+        name.as_str(),
+        "session.json" | "rules.json" | "rules.local.json"
+    ) {
         return true;
     }
     if name.ends_with(".db") || name.ends_with(".db-wal") || name.ends_with(".db-shm") {
         return true;
     }
-    path.components()
-        .any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case(".batch_state"))
+    path.components().any(|c| {
+        matches!(
+            c.as_os_str()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .as_str(),
+            ".batch_state" | ".jobs"
+        )
+    })
 }
 
 /// 安全检查：拒绝在盘符根目录、用户主目录这类位置执行清理
@@ -242,14 +255,20 @@ fn cmd_clean(args: &CacheCleanArgs, json_out: bool) -> Result<()> {
 
     // 规则一：超过年限的文件一律清理；规则二：总量超阈值时，从最老的开始删，直到压到阈值以下
     // 配置/登录态/数据库/断点续传状态（is_protected）永不参与清理
-    let files: Vec<FileInfo> = files.into_iter().filter(|f| !is_protected(&f.path)).collect();
+    let files: Vec<FileInfo> = files
+        .into_iter()
+        .filter(|f| !is_protected(&f.path))
+        .collect();
     let mut victims: Vec<FileInfo> = files
         .iter()
         .filter(|f| f.age_days > args.max_age_days)
         .cloned()
         .collect();
     let mut remaining: u64 = files.iter().map(|f| f.bytes).sum();
-    let mut pool: Vec<&FileInfo> = files.iter().filter(|f| f.age_days <= args.max_age_days).collect();
+    let mut pool: Vec<&FileInfo> = files
+        .iter()
+        .filter(|f| f.age_days <= args.max_age_days)
+        .collect();
     pool.sort_by_key(|f| std::cmp::Reverse(f.age_days));
     let mut idx = 0;
     while remaining > max_bytes && idx < pool.len() {
@@ -298,7 +317,11 @@ fn cmd_clean(args: &CacheCleanArgs, json_out: bool) -> Result<()> {
     }
 
     if args.confirm {
-        println!("已删除 {} 个文件，释放 {}。", deleted.len(), human_bytes(freed));
+        println!(
+            "已删除 {} 个文件，释放 {}。",
+            deleted.len(),
+            human_bytes(freed)
+        );
         for line in &failed {
             println!("  删除失败：{line}");
         }
@@ -309,7 +332,12 @@ fn cmd_clean(args: &CacheCleanArgs, json_out: bool) -> Result<()> {
             human_bytes(freed)
         );
         for f in victims.iter().take(20) {
-            println!("  - {}（{}，{} 天）", f.path.display(), human_bytes(f.bytes), f.age_days);
+            println!(
+                "  - {}（{}，{} 天）",
+                f.path.display(),
+                human_bytes(f.bytes),
+                f.age_days
+            );
         }
         if victims.len() > 20 {
             println!("  …… 其余 {} 个略", victims.len() - 20);

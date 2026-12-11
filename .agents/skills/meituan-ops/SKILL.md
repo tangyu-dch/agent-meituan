@@ -66,9 +66,9 @@ description: >-
 1. 明确每个账号的业务日期、品牌和门店范围；用 `schema help` 确认变量，只选择本次需要的数据集。常规分页保持全量；提高效率不能使用 `first_page` 或截断页数。
 2. 启动或复用独立常驻服务 `agent-meituan serve --listen 127.0.0.1:8787 --token <TOKEN> --h5guard-js --download-dir ./downloads`。由宿主提供后台进程管理，避免阻塞当前对话；Windows 启动辅助进程使用隐藏窗口。登录小窗口不负责启动或停止该服务。用受控环境变量 `AGENT_MEITUAN_API_TOKEN` 向 `jobs` 提供相同 Token，不将真实 Token 写入计划、报告或回复。
 3. 写入 JSON 计划，然后 `agent-meituan jobs submit --plan ./plan.json`。提交立即返回 `job.id`；同一账号已有运行任务时查询原任务，不重复提交。
-4. 常规数据按账号顺序采集；每个账号的导出任务会提前提交，在等待预生成期间继续采集其他数据集和下一个账号。账号全部目标完成后立即生成其独立概览，并与后续账号采集并行；不要等所有账号结束后才分析第一家。后台限制实际网络并发为 4，轮询等待不占网络并发；尊重上游限流，不能靠并发绕过。
+4. 常规数据按账号顺序采集；每个账号的导出任务会提前提交，在等待预生成期间继续采集其他数据集和下一个账号。账号全部目标完成后立即生成其独立概览，并与后续账号采集并行；不要等所有账号结束后才分析第一家。后台限制同时分析为 2、实际网络并发为 4，轮询等待不占网络并发；尊重上游限流，不能靠并发绕过。
 5. 每隔约 10–30 秒执行 `agent-meituan jobs status <ID>`（轮询周期可配置），读取各账号和目标的 `status`、`polls`、`next_poll_at`、`report_file` 与采集 `result`。等待期间可执行其他独立工作；不要在一个 shell 中不断长时间 sleep，也不要高频查询。已有账号 `completed` 时立即读取其报告/文件并开始品牌、经营名单筛选与数据分析。
-6. 队列输出隔离在 `<download-dir>/.jobs/<ID>/accounts/<PROFILE>/target-<N>/`，从状态返回的具体文件路径读取，禁止扫描共享 downloads 根目录混入其他账号/批次。自动 `report.json` / `report.md` 是文件概览，**尚未执行品牌和经营门店规则，不能直接当最终经营日报**；仍需遵循下文统计口径。只有 XLSX 时返回下载结果和提示，由具备表格读取能力的宿主继续分析；不能声称已自动解析 Excel。
+6. 队列输出隔离在 `<download-dir>/.jobs/<ID>/accounts/<PROFILE>/target-<N>/`，从状态返回的具体文件路径读取，禁止扫描共享 downloads 根目录混入其他账号/批次。自动 `report.json` / `report.md` 默认是文件概览；计划提供 `store_scope` 时按名单筛选，并列出纳入/排除范围。未提供名单时不能直接当最终经营日报。只有 XLSX 时返回下载结果和提示，由具备表格读取能力的宿主继续分析；不能声称已自动解析 Excel。
 7. `waiting_export` 表示已提交、等待生成，不表示无数据。超时/重启后，先 `jobs status` 再 `jobs resume <ID>`，使用保存的 taskId / 文件匹配条件继续查询；已成功目标跳过。`jobs cancel <ID>` 只停止本地执行，上游已提交生成可能继续。服务关闭后任务不会自行运行，重启服务并显式恢复；重启前后的请求业务日期已冻结。
 8. 提交响应丢失会标记为结果未知，恢复会阻止再次预生成；先在上游下载管理核实，不能自动重试非幂等提交。缺 taskId / 限流也不会拿任意历史报表充当当前日期。失败、待生成、二进制未解析应明确列出；不把部分数据包装成完整结果。
 
@@ -142,38 +142,13 @@ description: >-
 
 ## 四、端到端完整闭环 SOP（按序推进，不跳步）
 
-### 第 0 步：环境自检（每次都做，Python 属于必装项）
+### 第 0 步：环境自检
 
-开始任何取数/分析前，先跑一条命令看清环境，不要凭猜测判断“能不能用”：
+开始取数或分析前执行 `agent-meituan --json doctor`。退出码 `0` 正常、`3` 有警告、`2` 有阻断。检查构建、可选 Python/pip、本地加签、会话、规则与技能安装状态。
 
-```powershell
-agent-meituan doctor            # 人读
-agent-meituan --json doctor     # 机器可读，判断 exit_code
-```
+CSV/JSON 解析、SQL 汇总和 Markdown/JSON/CSV 报表由 Rust CLI 原生完成，无需 Python。CLI 可发现 XLSX/XLS 文件，但不会解析其工作表；将原文件交给宿主表格工具，或用外部工具转换为字段正确的 CSV/JSON 后分析。不能将“下载成功”描述成“Excel 分析完成”。
 
-退出码：`0` 正常、`3` 有警告（能用但要注意）、`2` 有阻断（先修）。检查项含构建信息、**Python / pip**、本地加签、签名服务、登录会话、抓取配置、规则库、客户端注册表、技能安装。
-
-**Python 是默认必装的运行环境**（CSV/Excel 解析、指标计算、出图都靠它），doctor 报 `Python` 为 WARN 时按下面装好再继续：
-
-| 系统 | 安装命令 |
-| :--- | :--- |
-| Windows | `winget install -e --id Python.Python.3.12`（装完重开终端；或到 python.org 安装时勾选 Add to PATH） |
-| macOS | `brew install python@3.12` |
-| Linux | `sudo apt install -y python3 python3-pip`（或 `dnf install python3 python3-pip`） |
-
-装完验证并补齐分析常用库：
-
-```powershell
-python --version          # 需要 3.9+
-python -m pip install -U pandas openpyxl matplotlib
-agent-meituan doctor      # 回到 OK 再开始取数
-```
-
-约定：
-- **不要替用户乱装环境**：先展示 doctor 结果和安装命令，用户确认后执行；装完必须重跑 `doctor` 验证。
-- `pip` 缺失时用 `python -m ensurepip --upgrade` 自举，不要用 `easy_install` 之类的老办法。
-- Linux 服务器没有桌面环境时，Python 与 pip 属于必装；缺了只做取数不做分析是可以的，但要明确告知用户“本次不产出图表”。
-- 系统里有多个 Python（`python` / `python3` / `py`）时，以 `python --version` 为准；依赖要装在与运行分析相同的解释器里。
+Python、pandas、openpyxl、matplotlib 仅是外部 Excel 分析和绘图的可选方案。仅在当前任务确实需要且宿主无对应能力时准备这些工具；缺 Python 不阻止原生 CSV/JSON 分析。若采用 Python，依赖安装到实际使用的解释器中。
 
 ### 第 1 步：账号与会话验活（人工边界保护）
 - 先执行 `auth_list` 与 `auth_check`（建议 `warn_before=24`）。
@@ -190,6 +165,7 @@ agent-meituan doctor      # 回到 OK 再开始取数
 
 ### 第 3 步：分层联动采集（默认存为 CSV 文件）
 - 优先让数据落为 `./downloads/*.csv`（CLI 与 MCP 的默认模式；除非用户明确要求写数据库才加 `--output db`）：
+  - **按获取方式控制日期跨度**：普通 `fetch_mode: api` 的 HTTP 直取每次只请求**单个自然日**。用户需要多日数据时，按日期逐天发起请求，确认每天完成后再合并分析；不要把 30 天日期范围一次塞进直取请求。`fetch_mode: download` / `export` 这类文件下载或异步导出，每次最多允许**一个月**的日期范围；超过一个月就按月拆分。若具体数据集另有更严格限制（例如 `ros` 只支持单日且通常查昨天），遵守更严格规则。设置 `begin_date` / `end_date`、`start_time_ms` / `end_time_ms` 等变量时，先通过 `schema_help` 核对该数据集使用的日期参数和格式。
   1. **多店状态与档案联动**：调用 `sync_store_batch`（先拉 `store`/`waimai_store` 自动过滤 `-1`，再遍历 `poi_id` 批量抓 `store_detail`、`store_status`、`feedback_summary` 等并落成 CSV）。**支持断点续传**：已完成的 `(门店,数据集)` 组合记在 `downloads/.batch_state/`，中断后重跑会自动跳过；要整批重来传 `reset=true`。
   2. **团购商品与门店关联联动**：先 `sync project`，再通过 `analyze query --dataset project` 取 `product_id` 传给 `sync_dataset(dataset="project_stores", vars={"product_id": "..."})`。`project_stores` 仅表示套餐适用关系，不能扩充经营日报的门店名单，也不能据此分摊销售或收益。
   3. **经营/评价/消息/财务/外卖**：按需同步 `ros`、`flow_core`、`special_groupon_flow`、`feedback`、`dianping_feedback`、`message`、`voucher`、`profit` 及外卖 `waimai_store`、`waimai_order`、`waimai_feedback`、`waimai_report_risk`。
@@ -603,3 +579,11 @@ agent-meituan --notify-webhook "$WEBHOOK_URL" --notify-on failure sync --dataset
 | `openpyxl` 读 `.xlsx` 行数明显偏少、漏读尾部 | 文件维度声明错误（`dimension` 被写成极小范围） | 加载后先 `ws.reset_dimensions()` 再迭代；或改用 Excel COM 解析，不要按旧 `max_row` 截断 |
 
 
+
+### 报表范围、内存和任务保留
+
+- 最终品牌报表先确认经营名单。使用 `agent-meituan analyze report --dir ./downloads --input stores=./downloads/stores.csv --input store_scope=./scope.csv --out ./report.md`；提供显式输入时列全本次要分析的业务表。`scope.csv` 列为 `poi_id,store_name,brand_name,include_report`，填写门店完整名称；`include_report` 默认 true，false/0 排除；提供 `brand_name` 时完整门店名还必须包含品牌名。关联套餐覆盖门店不能自动算作经营门店。
+- 后台计划可添加 `store_scope` 数组，每项另带 `profile`。提供名单后每个账号都必须有条目；只做该账号范围内筛选。JSON/Markdown 报告展示纳入和排除门店，缺门店标识的数据表明确排除，不能充当全品牌汇总。名单缺少 `brand_name` 时只有人工名单筛选，不会推断品牌。
+- 报表按门店 ID 或全名匹配；`profit_details.item_name` 可按门店全名匹配，其他表的商品名不能作为门店名。无核销门店的未消费券可能被排除，不能将筛选后券额称作全部购买销售额。
+- 单个分析文件默认最多 64 MiB；可用 `AGENT_MEITUAN_MAX_ANALYSIS_BYTES` 配置字节数。超过限制先拆分或过滤；该限制是原始文件大小，并非总进程内存保证。
+- `cache clean` 保护 `.jobs` 的状态、checkpoint 和报告。独立执行 `jobs prune --older-than-days 30` 预览，确认范围后 `jobs prune --older-than-days 30 --yes`。仅清理超过保留期的 completed/cancelled 任务，正在执行、失败和中断任务保留用于恢复。该命令连接常驻服务，不是自动定时删除。

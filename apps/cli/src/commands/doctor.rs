@@ -215,7 +215,11 @@ fn check_resources() -> Vec<Check> {
     let schema_count = count_json_files(&schemas);
     out.push(Check::new(
         "抓取配置",
-        if schema_count > 0 { Level::Ok } else { Level::Fail },
+        if schema_count > 0 {
+            Level::Ok
+        } else {
+            Level::Fail
+        },
         format!("{} 个 JSON（{}）", schema_count, schemas.display()),
     ));
 
@@ -276,11 +280,7 @@ fn check_resources() -> Vec<Check> {
         let count = fs::read_to_string(&clients_path)
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|json| {
-                json.get("clients")
-                    .and_then(Value::as_array)
-                    .map(Vec::len)
-            })
+            .and_then(|json| json.get("clients").and_then(Value::as_array).map(Vec::len))
             .unwrap_or(0);
         out.push(Check::new(
             "客户端注册表",
@@ -351,7 +351,11 @@ fn check_skills() -> Check {
         Check::new(
             "技能安装",
             Level::Ok,
-            format!("已装到 {}（共 {} 个客户端）", installed.join("、"), detected),
+            format!(
+                "已装到 {}（共 {} 个客户端）",
+                installed.join("、"),
+                detected
+            ),
         )
     }
 }
@@ -373,11 +377,18 @@ fn probe_version(cmd: &str, args: &[&str]) -> Option<String> {
 
 /// 从任意版本串里取 (major, minor, patch)
 fn parse_semver(text: &str) -> Option<(u64, u64, u64)> {
-    let token = text
-        .split_whitespace()
-        .find(|t| t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false))?;
+    let token = text.split_whitespace().find(|t| {
+        t.chars()
+            .next()
+            .map(|c| c.is_ascii_digit())
+            .unwrap_or(false)
+    })?;
     let mut it = token.split('.');
-    let major = it.next()?.trim_matches(|c: char| !c.is_ascii_digit()).parse().ok()?;
+    let major = it
+        .next()?
+        .trim_matches(|c: char| !c.is_ascii_digit())
+        .parse()
+        .ok()?;
     let minor = it.next().unwrap_or("0").parse().unwrap_or(0);
     let patch = it
         .next()
@@ -400,8 +411,7 @@ fn python_install_hint() -> &'static str {
     }
 }
 
-/// 运行环境：Python 3.9+ 与 pip。CLI 取数不依赖 Python，但数据分析、Excel 解析与出图依赖它，
-/// 所以默认要求安装；缺失只报 WARN，不阻断取数。
+/// Python 与 pip 仅供外部 Excel 分析和绘图；Rust 原生 CSV/JSON 分析无需它们。
 fn check_env() -> Vec<Check> {
     let mut out = Vec::new();
 
@@ -412,7 +422,7 @@ fn check_env() -> Vec<Check> {
     match python {
         Some((bin, version)) => {
             let level = match parse_semver(&version) {
-                Some((major, minor, _)) if major >= 3 && minor >= 9 => Level::Ok,
+                Some((major, minor, _)) if major > 3 || (major == 3 && minor >= 9) => Level::Ok,
                 Some((major, _, _)) if major >= 3 => Level::Warn,
                 _ => Level::Warn,
             };
@@ -425,9 +435,9 @@ fn check_env() -> Vec<Check> {
         }
         None => out.push(Check::new(
             "Python",
-            Level::Warn,
+            Level::Info,
             format!(
-                "未检测到 Python。数据分析 / Excel 解析 / 出图需要它，请安装后重跑自检：{}",
+                "未检测到可选 Python；CLI 原生 CSV/JSON 分析不受影响。外部 Excel 分析或绘图需要时可安装：{}",
                 python_install_hint()
             ),
         )),
@@ -497,12 +507,14 @@ pub fn run(_args: &DoctorArgs, json_out: bool) -> Result<u8> {
         return Ok(exit_code);
     }
 
-    println!(
-        "agent-meituan 自检（v{}）\n",
-        env!("CARGO_PKG_VERSION")
-    );
+    println!("agent-meituan 自检（v{}）\n", env!("CARGO_PKG_VERSION"));
     for check in &checks {
-        println!("[{}] {:<12} {}", check.level.tag(), check.name, check.detail);
+        println!(
+            "[{}] {:<12} {}",
+            check.level.tag(),
+            check.name,
+            check.detail
+        );
     }
     println!();
     if exit_code == 0 {

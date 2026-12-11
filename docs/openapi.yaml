@@ -169,6 +169,24 @@ components:
           minimum: 1
           maximum: 86400
           default: 1800
+        store_scope:
+          type: array
+          description: Optional allowlist used to filter each account's generated report. When provided, an account without matching entries does not get an unfiltered report.
+          items:
+            type: object
+            required: [profile, poi_id, store_name]
+            properties:
+              profile:
+                type: string
+              poi_id:
+                type: string
+              store_name:
+                type: string
+              brand_name:
+                type: string
+              include_report:
+                type: boolean
+                default: true
     DbSchemaRequest:
       type: object
       properties:
@@ -229,6 +247,30 @@ paths:
       responses:
         '200':
           description: Job snapshots; stopped service jobs appear interrupted
+  /api/v1/jobs/prune:
+    post:
+      operationId: pruneBackgroundJobs
+      summary: Preview or remove old completed and cancelled jobs
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                older_than_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 3650
+                  default: 30
+                confirm:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Candidate jobs and removed job IDs; confirm false performs a dry run
+        '400':
+          description: Invalid retention period
   /api/v1/jobs/{id}:
     parameters:
       - in: path

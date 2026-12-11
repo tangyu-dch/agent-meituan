@@ -377,13 +377,14 @@ pub(crate) async fn preset_report_value(
     date_filter: Option<&str>,
     top: u32,
 ) -> Result<Value> {
-    let loaded = resolve_loaded_tables(dir, inputs, &[], all_dates)?;
+    let mut loaded = resolve_loaded_tables(dir, inputs, &[], all_dates)?;
     if loaded.is_empty() {
         bail!(
             "no CSV/JSON data files found in '{}' to build report",
             dir.display()
         );
     }
+    let scope_audit = apply_store_scope(&mut loaded)?;
     let table_names: BTreeSet<String> = loaded.iter().map(|t| t.input.table_name.clone()).collect();
     let mem_inputs: Vec<MemoryTableInput> = loaded.iter().map(|t| t.input.clone()).collect();
     let top_n = top.clamp(1, 200);
@@ -448,6 +449,7 @@ pub(crate) async fn preset_report_value(
         "ok": true,
         "dir": dir.display().to_string(),
         "date_filter": date_filter,
+        "store_scope": scope_audit,
         "sources": sources,
         "kpis": kpis,
         "sections": sections,
@@ -455,6 +457,126 @@ pub(crate) async fn preset_report_value(
     let md = format_preset_report_markdown(&report);
     report["markdown"] = Value::String(md);
     Ok(report)
+}
+
+fn apply_store_scope(loaded: &mut Vec<LoadedTable>) -> Result<Option<Value>> {
+    let Some(scope) = loaded.iter().find(|t| t.input.table_name == "store_scope") else {
+        return Ok(None);
+    };
+    let scope_rows = scope.input.rows.clone();
+    let included: Vec<&Map<String, Value>> = scope_rows
+        .iter()
+        .filter(|row| scope_row_included(row))
+        .collect();
+    let excluded_count = scope_rows.len().saturating_sub(included.len());
+    let ids: BTreeSet<String> = scope
+        .input
+        .rows
+        .iter()
+        .filter_map(|row| {
+            if !scope_row_included(row) {
+                return None;
+            }
+            ["poi_id", "store_external_id", "shop_id"]
+                .into_iter()
+                .find_map(|key| row.get(key).and_then(value_text))
+        })
+        .collect();
+    let names: BTreeSet<String> = included
+        .iter()
+        .filter_map(|row| row.get("store_name").and_then(value_text))
+        .collect();
+    if ids.is_empty() && names.is_empty() {
+        bail!("store_scope has no included rows with poi_id or store_name");
+    }
+    let mut unfilterable_tables = Vec::new();
+    for table in loaded
+        .iter_mut()
+        .filter(|t| t.input.table_name != "store_scope")
+    {
+        let key = ["poi_id", "verify_poi_id", "shop_id", "store_external_id"]
+            .into_iter()
+            .find(|key| table.input.columns.iter().any(|(name, _)| name == key));
+        if let Some(key) = key {
+            table.input.rows.retain(|row| {
+                row.get(key)
+                    .and_then(value_text)
+                    .is_some_and(|id| ids.contains(&id))
+            });
+        } else if table
+            .input
+            .columns
+            .iter()
+            .any(|(name, _)| name == "store_name")
+        {
+            table.input.rows.retain(|row| {
+                row.get("store_name")
+                    .and_then(value_text)
+                    .is_some_and(|name| names.contains(&name))
+            });
+        } else if table.input.table_name == "profit_details"
+            && table
+                .input
+                .columns
+                .iter()
+                .any(|(name, _)| name == "item_name")
+        {
+            table.input.rows.retain(|row| {
+                row.get("item_name")
+                    .and_then(value_text)
+                    .is_some_and(|name| names.contains(&name))
+            });
+        } else {
+            unfilterable_tables.push(table.input.table_name.clone());
+            table.input.rows.clear();
+        }
+    }
+    loaded.retain(|table| table.input.table_name != "store_scope");
+    let brands: BTreeSet<String> = included
+        .iter()
+        .filter_map(|row| row.get("brand_name").and_then(value_text))
+        .collect();
+    Ok(Some(json!({
+        "applied": true,
+        "included_store_count": included.len(),
+        "excluded_store_count": excluded_count,
+        "excluded_stores": scope_rows.iter().filter(|row| !scope_row_included(row)).collect::<Vec<_>>(),
+        "included_stores": included.iter().map(|row| json!({
+            "poi_id": row.get("poi_id"),
+            "store_name": row.get("store_name"),
+            "brand_name": row.get("brand_name"),
+        })).collect::<Vec<_>>(),
+        "brands": brands,
+        "unfilterable_tables_excluded": unfilterable_tables,
+        "rule": "仅纳入 store_scope 中 include_report=true（或缺省）且门店全名包含 brand_name（若提供）的门店；数据按门店 ID 或全名精确匹配。没有门店键的数据表会从本次报表排除。",
+    })))
+}
+
+fn scope_row_included(row: &Map<String, Value>) -> bool {
+    let explicitly_included = !row.get("include_report").is_some_and(|v| {
+        matches!(v, Value::Bool(false))
+            || v.as_i64() == Some(0)
+            || v.as_str()
+                .is_some_and(|s| s == "0" || s.eq_ignore_ascii_case("false"))
+    });
+    if !explicitly_included {
+        return false;
+    }
+    match (
+        row.get("brand_name").and_then(value_text),
+        row.get("store_name").and_then(value_text),
+    ) {
+        (Some(brand), Some(store)) => store.to_lowercase().contains(&brand.to_lowercase()),
+        _ => true,
+    }
+}
+
+fn value_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
 }
 
 async fn build_store_health_section(
@@ -1163,6 +1285,26 @@ fn sanitize_table_ident(raw: &str) -> String {
 }
 
 fn load_records_from_file(path: &Path) -> Result<ParsedRecords> {
+    const DEFAULT_MAX_ANALYSIS_BYTES: u64 = 64 * 1024 * 1024;
+    let max_bytes = std::env::var("AGENT_MEITUAN_MAX_ANALYSIS_BYTES")
+        .ok()
+        .map(|raw| {
+            raw.parse::<u64>()
+                .with_context(|| "AGENT_MEITUAN_MAX_ANALYSIS_BYTES must be an unsigned byte count")
+        })
+        .transpose()?
+        .unwrap_or(DEFAULT_MAX_ANALYSIS_BYTES);
+    let file_bytes = fs::metadata(path)
+        .with_context(|| format!("failed to inspect '{}'", path.display()))?
+        .len();
+    if file_bytes > max_bytes {
+        bail!(
+            "input '{}' is {} bytes, above the analysis limit {} bytes; split/filter the file or set AGENT_MEITUAN_MAX_ANALYSIS_BYTES",
+            path.display(),
+            file_bytes,
+            max_bytes
+        );
+    }
     let bytes = fs::read(path).with_context(|| format!("failed to read '{}'", path.display()))?;
     let text = decode_utf8_payload(&bytes)?;
     let trimmed = text.trim_start_matches('\u{feff}').trim();
@@ -1771,6 +1913,39 @@ fn format_preset_report_markdown(report: &Value) -> String {
     ));
     if let Some(d) = report["date_filter"].as_str() {
         out.push_str(&format!("- 统计日期筛选：`{d}`\n"));
+    }
+    if let Some(scope) = report.get("store_scope").filter(|v| !v.is_null()) {
+        out.push_str(&format!(
+            "\n## 报表门店范围\n\n纳入 {} 家，排除 {} 家。\n\n{}\n\n",
+            scope["included_store_count"],
+            scope["excluded_store_count"],
+            scope["rule"].as_str().unwrap_or_default()
+        ));
+        for (key, title) in [
+            ("included_stores", "纳入门店"),
+            ("excluded_stores", "排除门店"),
+        ] {
+            if let Some(rows) = scope[key].as_array() {
+                let rows: Vec<Map<String, Value>> =
+                    rows.iter().filter_map(|v| v.as_object().cloned()).collect();
+                out.push_str(&format!("### {title}\n\n"));
+                out.push_str(&format_rows_markdown(&rows));
+                out.push('\n');
+            }
+        }
+        if let Some(tables) = scope["unfilterable_tables_excluded"]
+            .as_array()
+            .filter(|v| !v.is_empty())
+        {
+            out.push_str(&format!(
+                "无法按门店筛选，已排除的数据表：{}。\n\n",
+                tables
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join("、")
+            ));
+        }
     }
     if let Some(kpis) = report["kpis"].as_array()
         && !kpis.is_empty()

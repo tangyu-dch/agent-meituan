@@ -371,6 +371,13 @@ pub enum JobsCommand {
     Resume {
         id: String,
     },
+    /// Remove old completed/cancelled job artifacts (dry-run unless --yes)
+    Prune {
+        #[arg(long, default_value_t = 30)]
+        older_than_days: u64,
+        #[arg(long = "yes")]
+        confirm: bool,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -1427,4 +1434,3 @@ mod h5guard_cli_tests {
         assert_eq!(args.h5guard_js.flatten(), Some(PathBuf::from("custom.js")));
     }
 }
-

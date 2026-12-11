@@ -697,7 +697,7 @@ agent-meituan update --tag v0.3.2     # 回退/固定到指定版本（--version
 
 排查「装了但用不了」时先跑它，不用猜。逐项检查：构建信息、Python / pip 运行环境、本地加签能力、签名服务配置、登录会话、内置资源（schemas / rules.json / skill-clients.json）、各 AI 客户端的 Skill 安装状态。
 
-> 数据分析、Excel 解析与出图依赖 **Python 3.9+**；doctor 未检测到 Python 时会给 WARN 并直接给出各系统的安装命令（Windows `winget install -e --id Python.Python.3.12`、macOS `brew install python@3.12`、Linux `apt install python3 python3-pip`）。
+> CSV/JSON 分析和报表由 Rust CLI 原生完成，无需 Python。XLSX/XLS 可下载和发现，但工作表需由宿主表格工具或外部转换工具解析；Python、pandas、openpyxl、matplotlib 只是可选方案。doctor 缺 Python 时仅给信息提示。
 
 ```powershell
 agent-meituan doctor           # 人读格式
@@ -1113,7 +1113,7 @@ agent-meituan jobs resume <返回的ID>
 
 提交立即返回。导出等待不阻塞其他目标和下一个账号采集；各账号数据齐备后立即生成独立概览。文件保存在 `downloads/.jobs/<ID>/accounts/<PROFILE>/`，避免账号混算和同日覆盖。业务日期模板在提交时固定，服务重启后需显式恢复。提交结果未知或限流时明确失败，不自动取日期不匹配的历史报表。
 
-自动概览尚未套用品牌、经营门店名单，最终经营日报仍需按 Skill 规则筛选；仅 XLSX 的任务保存原文件，由 AI 的表格工具继续分析。
+自动概览默认不做品牌筛选；提供 `store_scope` 名单后按品牌与经营范围筛选并列出审计清单。仅 XLSX 的任务保存原文件，由 AI 的表格工具继续分析。
 
 ---
 
@@ -1208,3 +1208,18 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 
+
+### 分析范围与资源限制
+
+后台同时最多分析 2 个账号，与下一账号采集并行。单个 CSV/JSON 输入默认上限 64 MiB，可用环境变量 `AGENT_MEITUAN_MAX_ANALYSIS_BYTES` 指定字节数；文件解析和 SQL 仍会使用额外内存。下载 API 流式发送文件，避免为整个下载分配内存。
+
+报表支持 `--input store_scope=./scope.csv`（同时显式列出所需业务表）。名单列为 `poi_id,store_name,brand_name,include_report`：完整门店名、品牌名、是否纳入；提供品牌时名称须包含品牌，`false`/`0` 排除。后台 JSON 计划可带同名数组，每行额外带 `profile`，必须覆盖所选账号。报告 JSON 和 Markdown 列出纳入/排除门店及无法按门店筛选而排除的表。未提供品牌字段时仅按人工名单筛选。
+
+`cache clean` 跳过 `.jobs`，任务历史由独立命令管理（需要运行 `serve`）：
+
+```powershell
+agent-meituan jobs prune --older-than-days 30       # 预览
+agent-meituan jobs prune --older-than-days 30 --yes # 删除过期的已完成/已取消任务
+```
+
+失败、中断和运行中任务不会清理。此命令手动执行，不会自动按期删除。
