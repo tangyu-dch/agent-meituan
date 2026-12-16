@@ -175,7 +175,7 @@
       "failed_values": ["-1", "FAILED"],
       "download_url_path": "downloadUrl",
       "poll_interval_ms": 2000,
-      "max_polls": 30
+      "max_polls": 150
     }
   }
 }

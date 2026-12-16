@@ -9,10 +9,7 @@ Copyright (c) 2026 tanyo
 | :--- | :--- | :--- |
 | Rust 标准库与生态 crate（tokio、serde、clap、reqwest、sqlx 等） | 运行时与工具链 | MIT / Apache-2.0 |
 | rusqlite / SQLite | 本地库存储 | MIT（SQLite 为 Public Domain） |
-| WebView2 Runtime | Windows 登录窗口（复用系统已安装运行时，不随包分发） | Microsoft 专有许可 |
-| Tauri | 桌面端外壳 | MIT / Apache-2.0 |
 | rquickjs / QuickJS | 本地脚本执行 | MIT |
-| React、Vite 及前端依赖 | 桌面端界面 | MIT |
 
 ## 商标声明
 

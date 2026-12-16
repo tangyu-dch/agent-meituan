@@ -36,7 +36,6 @@ pub async fn run(
         url,
         success_prefix,
         browser: args.browser.clone(),
-        system_browser: args.system_browser,
         timeout_secs: args.timeout_secs,
         keep_open: args.keep_open,
         all_domains: args.all_domains,

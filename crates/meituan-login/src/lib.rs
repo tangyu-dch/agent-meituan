@@ -1,7 +1,5 @@
 pub mod browser;
 pub mod cdp;
-#[cfg(windows)]
-mod webview;
 
 use std::fs;
 use std::path::PathBuf;
@@ -23,7 +21,6 @@ pub struct LoginConfig {
     pub url: String,
     pub success_prefix: String,
     pub browser: Option<PathBuf>,
-    pub system_browser: bool,
     pub timeout_secs: u64,
     pub keep_open: bool,
     pub all_domains: bool,
@@ -39,7 +36,6 @@ impl Default for LoginConfig {
             url: platform.default_login_url().to_string(),
             success_prefix: platform.default_success_prefix().to_string(),
             browser: None,
-            system_browser: false,
             timeout_secs: 300,
             keep_open: false,
             all_domains: false,
@@ -204,14 +200,10 @@ async fn detect_account_name(
     )
 }
 
-/// Opens a WebView2 window on Windows (or an external browser when requested) for
-/// manual login, then captures cookies without automating the login flow itself.
+/// Opens a visible system Edge/Chrome window for manual login and captures the
+/// resulting session. It never automates credentials or verification challenges.
 pub async fn run_manual_login(cfg: &LoginConfig) -> Result<SessionData> {
     validate_http_url(&cfg.url)?;
-    #[cfg(windows)]
-    if !cfg.system_browser && cfg.browser.is_none() && !cfg.keep_open {
-        return webview::run_embedded_login(cfg).await;
-    }
     let browser_exe = resolve_browser_executable(cfg.browser.as_deref())?;
     let profile_dir = match cfg.profile.as_deref() {
         Some(name) => default_profile_dir_for(name)?,

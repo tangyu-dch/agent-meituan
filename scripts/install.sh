@@ -163,7 +163,7 @@ say " Skill        $CLIENTS（agent-meituan skill list 查看明细）"
 say "--------------------------------------------------"
 say " 下一步："
 say "   1) 首次使用需人工登录：agent-meituan login --platform kaidianbao"
-say "      （Linux 无桌面环境时改用：agent-meituan login --platform kaidianbao --cdp，或从桌面端导出 session.json 再导入）"
+say "      （Linux 无图形桌面时，在已登录机器执行 agent-meituan auth export，再传到服务器导入）"
 say "   2) 验证链路：agent-meituan --json auth check --warn-before 24"
 say "   3) 自检全部数据集：agent-meituan selftest"
 

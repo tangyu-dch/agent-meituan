@@ -23,7 +23,7 @@ description: >-
 `agent-meituan` 是面向**美团经营宝（`kaidianbao`）**与**美团外卖（`waimai`）**的轻量商家数据采集与分析底座，已经完整实现以下 6 大模块闭环：
 
 1. **人机分离的安全登录态管理（多账号 & 跨端复用）**
-   - 桌面端通过可见 WebView2 / 系统 Edge / Chrome 引导人工扫码、输入短信验证码、过滑块与选店（`login --platform kaidianbao|waimai`），保存隔离的本地会话（自动以账号名命名 Profile）。
+   - Skill 调用 CLI 打开系统 Edge / Chrome 的可见窗口；操作人员自行扫码、输入短信验证码、完成人机校验与选店（`login --platform kaidianbao|waimai`），CLI 保存隔离的本地会话。
    - 支持多账号列出/切换（`auth list` / `auth switch`）、本地 TTL 与在线校验（`auth check --warn-before 24`，标准退出码 `0`=正常、`2`=失效需人工重登、`3`=临期预警）。
    - 支持导出/导入与 HTTP 安全推送（`auth export/import`、`auth upload/receive`），可将 Windows 采集的登录态无缝迁移到无头 Linux 服务器（`--no-default-features` 裁剪编译）。
 2. **原生防风控 `mtgsig` 自动签名**
@@ -34,11 +34,10 @@ description: >-
    - **默认存储方式为 CSV 文件**（`./downloads/<table_name>_<today>.csv`），开箱即用零配置。
    - 新增 **`analyze`（别名 `data` / `csv` / `report`）CLI**：直接针对本地 CSV/JSON 文件进行扫描（`files`）、数值/分组统计汇总（`summary`）、多表 `JOIN`/过滤/排序（`query`，支持只读 SQL 与免 SQL 快捷参数，支持 `--all-dates` 自动合并多天历史文件）以及一键多板块报表生成（`report`），并可直接通过 `--format csv|markdown|json --out <FILE>` 导出成果文件。
    - 如需持久化入库，也可显式指定 `--output db` 写入 **SQLite / PostgreSQL / MySQL / ClickHouse / MongoDB**，并使用 `db init --all`、`db status`、`db query` 查询。
-5. **4 种集成与操控形态**
+5. **3 种集成形态**
    - **stdio MCP Server**（`agent-meituan mcp`）：给 Antigravity、Claude Desktop、Cursor 等直接调用。
    - **REST API + HTTP `/mcp` Server**（`agent-meituan serve` + `docs/openapi.yaml`）：给 Coze 等平台插件、Web 前端或自定义调度器接入。
-   - **结构化 CLI**（`agent-meituan --json ...`）：给桌面端 AI 客户端或任意脚本/命令行 Agent 调用。
-   - **桌面登录入口**（Tauri Desktop）：只负责选择平台和账号、打开登录网页；采集分析由 CLI / Skill 后台执行。
+   - **结构化 CLI**（`agent-meituan --json ...`）：Skill 编排本机登录、采集、分析和报表流程。
 6. **定时巡检与多渠道告警通知**
    - 全局 `--notify-webhook` 或 `manifest.json` 的 `notifications` 配置支持 **企业微信、钉钉（支持 HMAC 签名）、飞书、通用 Webhook**，可在任务失败、会话失效或临近过期时自动推送告警（配合 `--notify-on` 与 `--notify-at`）。
 
@@ -58,6 +57,16 @@ description: >-
    - 尽量携带 `--json` 获取结构化结果；
    - 默认按文件采集与分析：`sync` 输出到 `./downloads/*.csv`，接着用 `agent-meituan analyze files|summary|query|report` 对本地 CSV 做灵活筛选、跨表 `JOIN`、汇总与出报表（可 `--out` 保存新文件）。
    - **多账号或预生成导出使用 `jobs` 后台队列**，按下一节操作；不要逐账号阻塞等待导出完成。
+
+### Skill 业务自动化（RPA）原则
+
+Skill 是业务流程入口，使用本机 `agent-meituan` CLI / MCP 编排“会话检查 → 数据采集 → 文件核验 → 汇总分析 → 报表输出 → 告警”。
+
+- 登录时运行 `agent-meituan login --platform <kaidianbao|waimai>`。CLI 默认打开系统 Edge / Chrome 的可见窗口；用户本人完成账号验证、短信验证码、人机校验和选店。Skill 不读取或生成密码，不自动操作验证控件。
+- 登录成功后使用 CLI / MCP 的结构化命令继续任务。优先走现有数据集与 jobs 队列；不要通过坐标点击、DOM 注入或未登记页面脚本模拟接口来替代已有 CLI 能力。
+- 采集、导出、分析等可重复步骤按用户指定的账号、日期、门店范围和输出位置编排；执行前先确认会话、变量和范围，执行后核验任务状态、文件路径、行数及时间范围。
+- 涉及对外写入的任务（例如 `feedback_reply`）逐项展示目标和内容，等待用户明确确认后才带 `--confirm` 执行；不循环批量提交。退款、改价、上架/下架、食品安全或纠纷事项转人工处理。
+- Skill 与 CLI 负责业务编排；登录验证与有外部影响的业务决定由用户本人完成。失败或登录过期时暂停流程并说明需用户处理的步骤，不自动重试非幂等操作。
 
 ### 高效采集与多账号流水线
 
@@ -123,7 +132,7 @@ description: >-
 | `project_stores` | `project_stores` | api/POST | query | `product_id` | 指定商品/团购项目关联适用门店及地址 |
 | `voucher` | `voucher_sales` | api/POST | query | 无 | 团购券售卖与核销订单明细（售卖/结算/退款金额） |
 | `profit` | `profit_details` | api/POST | query | 无 | 财务利润汇总 V2（订单、消费、实付、应得、成本、服务费、退款） |
-| `income` | `income_details` | export/POST | query | 无（**注意 60 分钟限流**） | 收益明细异步导出（**`download_only: true`**，保存 `.xlsx` 原文件）。已有任务使用 `jobs resume` 继续查询；限流或缺 taskId 时明确报错，不自动复用日期未经核实的历史文件；轮询超时≠没数据 |
+| `income` | `income_details` | export/POST | query | 无（**注意 60 分钟限流**） | 收益明细异步导出（**`download_only: true`**，保存 `.xlsx` 原文件）。已有任务使用 `jobs resume` 继续查询；限流或缺 taskId 时明确报错，不自动复用日期未经核实的历史文件；轮询超时≠没数据。默认等待约 5 分钟（`poll_interval_ms` 2000 × `max_polls` 150），可用 `AGENT_MEITUAN_EXPORT_MAX_POLLS` / `AGENT_MEITUAN_EXPORT_POLL_MS` 临时放宽 |
 | `operation_report` | `operation_reports` | export/POST | query | 无（**已下线**） | **已标记 deprecated，直接调用会报错**：需按账号传 `indicators` 指标编码且文件名强匹配。请改用 `profit` + `voucher` + `ros` 组合出报表 |
 | `feedback_reply` | `feedback_replies` | api/POST（**写**） | query | `feedback_id`、`content` | 商家回复美团评价。**默认 dry-run**，必须加 `--confirm` 才真正提交 |
 | `product` | `products` | api/POST | query | `session_id`、`web_version`、`user_json` | 商品项目列表（`queryProductListNew`）。三个上下文值需从已登录浏览器商品页请求头/请求体里取，缺任一个都会提示需要 `--var` |
@@ -157,7 +166,7 @@ Python、pandas、openpyxl、matplotlib 仅是外部 Excel 分析和绘图的可
   - 引导用户在本地运行对应平台登录命令后继续：
     - 经营宝：`agent-meituan login --platform kaidianbao`
     - 美团外卖：`agent-meituan login --platform waimai`
-- 若存在多个账号（如同时有经营宝和外卖账号），切换 `--profile <账号名>` 再抓对应渠道数据；若运行在无头 Linux 服务器，提示用户在桌面端登录后通过 `auth upload` / `auth receive` 或 `auth export` / `auth import` 同步会话。
+- 若存在多个账号（如同时有经营宝和外卖账号），切换 `--profile <账号名>` 再抓对应渠道数据；若运行在无头 Linux 服务器，提示用户在可见浏览器环境完成登录后通过 `auth upload` / `auth receive` 或 `auth export` / `auth import` 同步会话。
 
 ### 第 2 步：参数自发现与建表就绪
 - 需要了解字段含义、必填 `--var`、默认输出或建表语句时，先调用 `schema_help`（或 `agent-meituan schema show <dataset> --json`）。

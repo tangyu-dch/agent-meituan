@@ -1,6 +1,6 @@
 # `agent-meituan` REST API 与 MCP 对接文档
 
-本文档描述 `agent-meituan serve` 提供的 **HTTP/1.1 JSON REST API** 与 **MCP HTTP 接口**，供 Skill、CLI 后台任务客户端和 HTTP 集成使用。Tauri 只保留登录入口。
+本文档描述 `agent-meituan serve` 提供的 **HTTP/1.1 JSON REST API** 与 **MCP HTTP 接口**，供 Skill、CLI 后台任务客户端和 HTTP 集成使用。登录由 CLI 打开系统浏览器完成。
 
 > [!IMPORTANT]
 > 本服务负责托管本地已授权的 Meituan 会话、执行声明式采集任务与查询本地数据库。如需自动生成 `mtgsig` 签名，可通过启动参数 `--signer-url` / `--h5guard-js`（或请求体同名字段）启用；本工具**不会**绕过登录认证或滑块/验证码（CAPTCHA）。遇到网关风控或会话过期时，接口会返回明确错误并可通过配置触发消息通知。
@@ -43,13 +43,13 @@ agent-meituan serve \
 
 ```mermaid
 sequenceDiagram
-    participant Desktop as 本地桌面端 (Windows/macOS)
+    participant Skill as AI 客户端 Skill
     participant Server as 无头服务端 (agent-meituan serve)
     participant App as 业务后端 / 调度系统
     participant Upstream as Meituan 商家后台接口
 
-    Desktop->>Desktop: agent-meituan auth login (人工完成登录)
-    Desktop->>Server: POST /api/v1/profiles/{name}/import (推送 Session JSON)
+    Skill->>Skill: agent-meituan login --system-browser (人工完成登录)
+    Skill->>Server: POST /api/v1/profiles/{name}/import (按需推送 Session JSON)
     App->>Server: POST /api/v1/profiles/{name}/check (检查会话可用性)
     Server-->>App: { valid: true, expires_in_secs: ... }
     App->>Server: POST /api/v1/jobs (账号与数据集计划)
@@ -179,7 +179,7 @@ Authorization: Bearer <TOKEN>
 
 #### `POST /api/v1/profiles/{name}/import`
 
-向服务端导入完整的 `SessionData` JSON（通常来自桌面端 `agent-meituan auth export` 或浏览器会话导出）。
+向服务端导入完整的 `SessionData` JSON（通常来自已登录机器上的 `agent-meituan auth export`）。
 
 **请求体**：`SessionData` JSON 对象（包含 `cookies` 数组等字段）。
 

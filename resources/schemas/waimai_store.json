@@ -47,7 +47,7 @@
       ],
       "download_url_path": "url",
       "poll_interval_ms": 2000,
-      "max_polls": 30
+      "max_polls": 150
     }
   },
   "description": "美团外卖门店经营明细 CSV 导出与结构化解析，涵盖营业额、流量转化、活动补贴、体验评分与风控准入等全量门店指标",

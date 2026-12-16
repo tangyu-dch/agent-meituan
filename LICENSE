@@ -24,7 +24,7 @@ SOFTWARE.
 适用范围说明（中文，仅作解释，不改变上方 MIT 条款的效力）
 
 1. 本协议适用于本仓库中公开的源代码，覆盖目录：
-   apps/cli、apps/desktop、crates/meituan-session、crates/meituan-login、
+   apps/cli、crates/meituan-session、crates/meituan-login、
    crates/meituan-client、crates/meituan-signature、crates/meituan-storage、
    resources/、scripts/、docs/ 及根目录文档。
 

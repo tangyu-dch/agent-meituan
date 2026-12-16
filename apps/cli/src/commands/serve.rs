@@ -162,8 +162,7 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) -> Re
             &json!({
                 "service": "agent-meituan",
                 "rest": "/api/v1/health",
-                "mcp": "/mcp",
-                "desktop": "agent-meituan-desktop"
+                "mcp": "/mcp"
             }),
         )
         .await;

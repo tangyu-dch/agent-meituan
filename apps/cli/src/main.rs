@@ -158,9 +158,13 @@ async fn execute(cli: Cli) -> Result<(String, Vec<ResolvedNotifyRule>, Result<u8
         Commands::Mcp(args) => commands::mcp::run(&profile, cli.session_file.as_deref(), *args)
             .await
             .map(|()| 0),
-        Commands::Selftest(args) => {
-            commands::selftest::run(&profile, &args, cli.json).map(|code| code.clamp(0, 255) as u8)
-        }
+        Commands::Selftest(args) => commands::selftest::run(
+            &profile,
+            cli.session_file.as_deref(),
+            &args,
+            cli.json,
+        )
+        .map(|code| code.clamp(0, 255) as u8),
         Commands::Rules(args) => commands::rules::run(&args, cli.json).map(|()| 0),
         Commands::Skill(args) => commands::skill::run(&args, cli.json).map(|()| 0),
         Commands::Doctor(args) => commands::doctor::run(&args, cli.json),

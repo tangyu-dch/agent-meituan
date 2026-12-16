@@ -48,7 +48,7 @@
 ## 设计原则与边界
 
 * **人工完成风控与人机校验**：`login` 命令打开可见登录窗口，由操作人员自己输入手机号/密码、填写短信验证码、完成滑块验证与门店选择。请求自动携带 `mtgsig` 签名（签名能力由商业授权模块提供，详见下文「mtgsig 加签模块」）。
-* **零浏览器内核打包**：Windows 内嵌窗口复用系统 WebView2 Runtime 并直接读取登录后的 Cookie 与 `User-Agent`；外部 Edge/Chrome 模式仍通过本地 CDP 采集。
+* **系统浏览器人工登录**：CLI 打开本机 Edge/Chrome 的可见窗口，用户完成登录与人机校验，CLI 通过本地 CDP 保存会话。
 * **Linux 无头裁剪编译**：Linux 服务器端无需桌面环境或浏览器，可通过 `--no-default-features` 完全剔除 `meituan-login` 与 WebSocket/CDP 依赖。
 
 ---
@@ -61,9 +61,6 @@
 agent-meituan/
 ├── apps/
 │   ├── cli/                           # agent-meituan：CLI、REST 服务与 MCP stdio/HTTP 接口
-│   └── desktop/                       # Tauri + React：人工操作的桌面客户端
-│       ├── src/                       # React 页面、交互与样式
-│       └── src-tauri/                 # Rust 桌面桥接与 CLI sidecar 打包
 ├── crates/
 │   ├── meituan-session/               # 会话模型与多 Profile 存储
 │   ├── meituan-login/                 # 人工登录及 Cookie 采集
@@ -78,16 +75,14 @@ agent-meituan/
 
 ```mermaid
 flowchart LR
-    Desktop["Tauri + React 桌面客户端"]
     API["本地 REST / MCP HTTP 服务"]
     AI["AI 客户端 / 豆包远程连接器"]
     CLI["meituan-cli (agent-meituan)"]
     Session["meituan-session (Profile / Cookie 匹配 / TTL)"]
-    Login["meituan-login (WebView2 / Edge/Chrome + CDP, 可裁剪)"]
+    Login["meituan-login (系统 Edge/Chrome + CDP, 可裁剪)"]
     Client["meituan-client (HTTP 请求 / 在线检测 / upload & receive)"]
     Storage["meituan-storage (SQLite/PG/MySQL/CH/MongoDB + 查询)"]
 
-    Desktop -->|"带随机令牌的 REST"| API
     AI -->|"stdio / HTTPS MCP"| CLI
     API --> CLI
     CLI -->|"login / browser"| Login
@@ -105,8 +100,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    subgraph Desktop["阶段一：桌面端人工登录与会话采集 (Windows / macOS)"]
-        D1["agent-meituan --profile shop-a login"] --> D2["打开可见登录窗口 (Windows WebView2 / 外部浏览器)"]
+    subgraph Login["阶段一：Skill 调用 CLI 打开系统浏览器，人工登录"]
+        D1["agent-meituan --profile shop-a login"] --> D2["打开系统 Edge/Chrome 可见窗口"]
         D2 --> D3["人工手动操作: 输手机号/密码 -> 短信验证码 -> 滑块验证 -> 选门店"]
         D3 --> D4{"到达业务页面且含有效 Cookie?"}
         D4 -- "否 (仍在 login/epassport)" --> D3
@@ -115,7 +110,7 @@ flowchart TD
     end
 
     D6 --> T1{"选择同步到 Linux 的方式"}
-    T1 -- "HTTP 推送" --> T2["桌面端 auth upload --verify -> Linux 端 auth receive (Bearer Token + 0600 落盘)"]
+    T1 -- "HTTP 推送" --> T2["CLI auth upload --verify -> Linux 端 auth receive (Bearer Token + 0600 落盘)"]
     T1 -- "文件 / SSH 管道" --> T3["auth export | ssh ... auth import - (0600 落盘)"]
 
     subgraph Linux["阶段二：无头 Linux 端检测、抓取与存储 (--no-default-features)"]
@@ -135,8 +130,8 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     actor User as 操作人员
-    participant DCLI as 桌面端 agent-meituan
-    participant Browser as WebView2 或外部 Edge/Chrome
+    participant DCLI as 本机 agent-meituan CLI（由 Skill 调用）
+    participant Browser as 系统 Edge/Chrome
     participant MT as 美团商家后台
     participant LCLI as Linux 端 agent-meituan
     participant DB as SQLite / PG / MySQL / CH / Mongo
@@ -161,7 +156,7 @@ sequenceDiagram
         LCLI->>DB: 自动建表 (若缺失) 并按 record_key 幂等 Upsert
     else 会话过期或重定向登录页 (退出码 2)
         MT-->>LCLI: 401/403 或 302 login.html
-        LCLI-->>User: 返回退出码 2, 提示回桌面端重新 login
+        LCLI-->>User: 返回退出码 2，提示 Skill 再次调用本机系统浏览器登录
     end
 ```
 
@@ -220,7 +215,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 | `-Headless` | 编译 Linux 无头版（`--no-default-features`） |
 | `-Uninstall` | 删除已安装的 CLI、Skill 目录与 `AGENT_MEITUAN_CLI` |
 
-装完需重启正在使用的 AI 客户端（Skill 与新环境变量在进程启动时读取），首次使用仍需人工登录。若签名或会话异常，退出码 `2` 表示需回桌面端重登。
+装完需重启正在使用的 AI 客户端（Skill 与新环境变量在进程启动时读取），首次使用仍需人工登录。若会话异常，退出码 `2` 表示需重新运行 Skill 引导的系统浏览器登录。
 
 ### 多平台发布（macOS / Linux）
 
@@ -228,10 +223,10 @@ Windows 是主要交付平台；macOS 与 Linux 走同一套源码，只是安�
 
 | 平台 | 产物 | 安装方式 | 登录方式 |
 | :--- | :--- | :--- | :--- |
-| Windows 10/11 x64 | `agent-meituan-<版本>-windows-x64.zip` | 解压双击 `install.cmd` | 内嵌 WebView2 窗口 |
+| Windows 10/11 x64 | `agent-meituan-<版本>-windows-x64.zip` | 解压双击 `install.cmd` | 系统 Edge / Chrome |
 | macOS Apple Silicon | `agent-meituan-<版本>-macos-arm64.tar.gz` | `chmod +x install.sh && ./install.sh` | 本机 Chrome / Edge（CDP） |
 | macOS Intel | `agent-meituan-<版本>-macos-x64.tar.gz` | 同上 | 同上 |
-| Linux x64 | `agent-meituan-<版本>-linux-x64-musl.tar.gz` | 同上 | 服务器无桌面时用 CDP，或从桌面端导出 `session.json` 后 `import` |
+| Linux x64 | `agent-meituan-<版本>-linux-x64-musl.tar.gz` | 同上 | 无桌面服务器从已登录的本机 CLI 导出 `session.json` 后 `import` |
 
 **推荐：交给 GitHub Actions 出包**
 
@@ -320,12 +315,12 @@ lipo -create target/aarch64-apple-darwin/release/agent-meituan \
    这张表就是 `resources/skill-clients.json`，新增客户端只需加一条，不用改代码。
    WorkBuddy 桌面版、千问办公这类只有「上传技能」入口的，用 `scripts\package-release.ps1 -SkillOnly` 打出的 `meituan-ops-skill.zip` 直接上传即可（zip 根目录就是 `SKILL.md`）。
 4. **重启客户端**：完全退出（托盘也退出）再打开，技能与新环境变量才会生效。
-5. **先登录一次**：`agent-meituan login --platform kaidianbao`，在弹出的窗口里自己完成手机号、验证码、滑块和选店 —— 这一步只能人工做。
+5. **先登录一次**：`agent-meituan login --platform kaidianbao`，Skill 调用 CLI 打开系统 Edge/Chrome，由用户完成手机号、验证码、人机校验和选店。
 6. **验证**：`agent-meituan --json auth check --warn-before 24`，看到有效即可。之后在客户端里直接说需求，例如「看一下小十字店本周的差评」。
 
-> 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的这台电脑**上使用桌面端客户端。
+> 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的同一台电脑**上运行支持本地命令的 AI 客户端。
 
-> 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的这台电脑**上使用豆包桌面端。
+> 云端对话不能操作用户电脑上的 CLI；技能依赖本机可执行文件，请在**安装 CLI 的同一台电脑**上使用支持本地命令的豆包客户端。
 
 ### 十分钟跑通第一个任务（CLI 常用命令）
 
@@ -355,7 +350,7 @@ agent-meituan selftest
 
 `selftest` 会把每个数据集标成 `OK / WARN / SKIP / FAIL`：`SKIP` 多为缺 `--var` 或接口已下线，`WARN` 表示上游总数与实抓行数不一致（数据可能不全，需要重跑），只有 `FAIL` 才是真故障。
 
-### 1. 桌面端完整版（含 `login` 可见浏览器登录）
+### 完整版（含 Skill 调用的人工浏览器登录）
 
 ```bash
 cargo build --release -p meituan-cli
@@ -382,30 +377,13 @@ cargo build --release -p meituan-cli --no-default-features --target x86_64-unkno
 
 ## 快速上手
 
-### Windows 登录窗口
-
-双击 **`agent-meituan-desktop.exe`**，选择**美团经营宝**或**美团外卖**及账号，打开内嵌 WebView2 登录网页。人工完成验证码、选店后会话自动保存。登录期间选择器隐藏，结束后恢复；桌面端只保留登录入口，采集和分析由 CLI / Skill 调度。
-
-桌面登录不启动后台采集服务，也不会在退出时停止独立的任务服务。内嵌窗口没有浏览器标签栏；外部 Edge / Chrome 备用登录使用应用窗口模式，同样隐藏浏览器标签栏和地址栏。CLI 可独立运行，例如 `agent-meituan login --platform kaidianbao`、`agent-meituan serve --token <SECRET>`。
-
-从源码启动和打包：
-
-```powershell
-cd apps/desktop
-npm ci
-npm run tauri:dev
-# 发布安装包：npm run tauri:build
-```
-
-`npm run sidecar` 会先构建并复制 CLI，再启动 Tauri。桌面窗口和 CLI 使用相同的本机会话目录。Tauri 在 Windows 复用系统 WebView2 Runtime；安装包不附带 Chromium 浏览器内核。
-
-### 第一步：在本地桌面端人工登录
+### 第一步：通过 Skill 调用 CLI 并在系统浏览器中人工登录
 
 ```bash
-# 如需切换到外部浏览器，可查看本机探测到的 Edge / Chrome 路径
+# 查看本机可用的系统 Edge / Chrome 路径
 agent-meituan browser
 
-# 登录美团经营宝（不传 --profile 时自动识别账号/品牌名作为 --profile 并设为默认）
+# 登录美团经营宝（登录由用户在可见浏览器窗口中完成）
 agent-meituan login --platform kaidianbao
 
 # 登录美团外卖商家版
@@ -415,14 +393,12 @@ agent-meituan login --platform waimai
 agent-meituan --profile 品牌A login --platform kaidianbao
 ```
 
-Windows 默认在程序内嵌 WebView2 窗口打开登录页，使用系统已安装的 WebView2 Runtime，不随程序打包浏览器内核。其他桌面系统沿用外部 Edge/Chrome。可传 `--system-browser` 使用原来的外部浏览器流程；指定 `--browser <PATH>` 或 `--keep-open` 时也使用外部浏览器。
+CLI 会为登录 Profile 启动独立的系统浏览器用户目录，通过本机 CDP 监测登录完成并保存 Cookie 与 User-Agent。浏览器窗口对用户可见；账号密码、短信验证码、人机校验和选店均由用户本人完成。Skill 只负责启动命令与后续业务编排。
 
-发布 Windows 程序时只需分发本项目的可执行文件；目标电脑若缺少 WebView2 Runtime，按[微软的运行时分发说明](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)安装 Evergreen Runtime。程序初始化失败时会提示安装或更新运行时。
-
-在弹出的窗口中手动完成登录、短信验证、滑块与选店后：
+在系统浏览器中手动完成登录、短信验证、人机校验与选店后：
 * **经营宝（`kaidianbao`）**：页面跳转至 `https://ecom.meituan.com/meishi...` 且检测到有效 Cookie 时自动保存；
 * **外卖商家版（`waimai`）**：页面离开 `#/login` 登录路由到达 `https://e.waimai.meituan.com/` 且检测到有效 Cookie 时自动保存；
-* 外部浏览器模式下，若在交互式终端中操作且希望提前保存当前页面的 Cookie，可按 `Enter` 键；保存后默认激活的 `--profile` 会自动设为该账号名称（不再使用 `default`）。
+* 若在交互式终端中希望提前检查并保存当前会话，可按 `Enter` 键；保存后默认激活的 `--profile` 会自动设为该账号名称（不再使用 `default`）。
 
 ### 第二步：同步会话到 Linux 服务器（支持 HTTP 上传或文件拷贝）
 
@@ -432,7 +408,7 @@ Windows 默认在程序内嵌 WebView2 窗口打开登录页，使用系统已�
 # 1) 在 Linux 服务器端启动轻量 HTTP 接收端（--once 收到一次即退出；建议配合反向代理 HTTPS 使用）
 agent-meituan --profile shop-b auth receive --listen 0.0.0.0:8787 --token your-secret --once
 
-# 2) 在桌面端登录完成后直接通过 HTTP 上传（--verify 会先在线校验有效性再上传）
+# 2) 在系统浏览器登录完成后通过 CLI 上传（--verify 会先在线校验有效性再上传）
 agent-meituan --profile shop-b auth upload http://你的服务器IP:8787/session --token your-secret --verify
 ```
 
@@ -442,7 +418,7 @@ agent-meituan --profile shop-b auth upload http://你的服务器IP:8787/session
 #### 方式 B：通过 `scp` / `ssh` 管道文件传输
 
 ```bash
-# 1) 在桌面端导出
+# 1) 在已登录的本机导出
 agent-meituan --profile shop-b auth export -o session.json
 
 # 2) 复制到 Linux（示例）
@@ -492,7 +468,7 @@ agent-meituan/
 ├── profiles/
 │   └── <profile>/
 │       ├── session.json               # 导出的 Cookie 与 User-Agent（Unix 下权限 0600）
-│       └── browser-profile/           # 桌面端该 profile 专用的浏览器用户数据目录；WebView2 使用其 webview2/ 子目录
+│       └── browser-profile/           # 该 Profile 的独立系统浏览器用户数据目录
 └── data/
     ├── <profile>.db                   # per-account 模式下该账号的默认 SQLite 数据库
     └── shared.db                      # shared 模式下多账号共用的默认 SQLite 数据库
@@ -520,7 +496,6 @@ agent-meituan/
 | `--url <URL>` | 按平台自动选择 | 覆盖浏览器入口地址（经营宝默认 `https://ecom.meituan.com/meishi/`，外卖默认 `https://e.waimai.meituan.com/new_fe/login_gw#/login`） |
 | `--success-prefix <PREFIX>` | 按平台自动选择 | 覆盖登录完成判定的 URL 前缀 |
 | `--browser <PATH>` | 无 | 指定 Edge / Chrome 可执行文件路径，同时切换到外部浏览器模式 |
-| `--system-browser` | Windows 下为 `false` | 使用外部 Edge / Chrome 窗口；Windows 默认使用内嵌 WebView2 |
 | `--timeout-secs <SECS>` | `300` | 等待人工登录完成的超时秒数 |
 | `--keep-open` | `false` | 保存会话后保持外部浏览器窗口不关闭；传入时使用外部浏览器模式 |
 | `--all-domains` | `false` | 保存全部域名的 Cookie（默认仅保留 `meituan.com`、`sankuai.com`、`dianping.com`） |
@@ -876,6 +851,7 @@ flowchart LR
     * 文件名规则匹配：`match_filename_exact`（若配置了 `trigger_filename_path` 默认自动精确匹配 `{{expected_filename}}`）、`match_filename_prefix`（如 `"门店_全部门店_{{days_ago_compact:7}}_{{today_compact}}_{{login_username}}_"`）、`match_filename_contains`、`match_filename_glob`（支持 `*` / `?` 通配符）及 `filename_path`（默认依次读取 `name` / `fileName` / `filename`）。
     * 时间窗口与选新规则：`time_path`（如 `"operTime"`，支持 `YYYY-MM-DD HH:MM:SS`、ISO8601、秒/毫秒时间戳）配合 `match_after_trigger: true`（按触发时间过滤掉历史旧文件，允许 `time_skew_secs` 默认 60 秒偏差）、`min_time` 及 `match_pick: "latest"`（取最新一条）。
   * **完成与下载**：`status_path`、`ready_values`、`failed_values`、`download_url_path`、`download_headers`；下载阶段支持外链签名地址（自动跳过不匹配 Cookie 的 CDN 域名校验）。
+  * **等待窗口**：`poll_interval_ms`（默认 2000ms）+ `max_polls`（默认 150，约 5 分钟）。上游导出偏慢时不用改 schema，直接用环境变量覆盖：`AGENT_MEITUAN_EXPORT_POLL_MS`（500–60000）、`AGENT_MEITUAN_EXPORT_MAX_POLLS`（1–3600）。超时报错会带上实际等待时长，`taskId` 已写入断点，用 `jobs resume` 继续等即可，不会重复预生成。
 
 ##### 完整扩展配置示例
 
@@ -1167,9 +1143,9 @@ agent-meituan jobs resume <返回的ID>
 
 | 范围 | 内容 | 协议 |
 | :--- | :--- | :--- |
-| 开源部分 | `apps/cli`、`apps/desktop`、`crates/meituan-session`、`crates/meituan-login`、`crates/meituan-client`、`crates/meituan-signature`、`crates/meituan-storage`、`resources/`、`scripts/`、`docs/` | **MIT**（[LICENSE](LICENSE)） |
+| 开源部分 | `apps/cli`、`crates/meituan-session`、`crates/meituan-login`、`crates/meituan-client`、`crates/meituan-signature`、`crates/meituan-storage`、`resources/`、`scripts/`、`docs/` | **MIT**（[LICENSE](LICENSE)） |
 | 加签模块 | `crates/meituan-signer`（已 `.gitignore`，不随仓库/源码包分发） | **商业授权**（[LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)） |
-| 第三方组件 | tokio / serde / sqlx / Tauri / WebView2 / QuickJS 等 | 各自许可（[NOTICE](NOTICE)） |
+| 第三方组件 | tokio / serde / sqlx / QuickJS 等 | 各自许可（[NOTICE](NOTICE)） |
 
 **MIT 部分你可以**：商用、修改、再分发、私有部署，只要保留版权与许可声明。
 
@@ -1194,13 +1170,10 @@ agent-meituan jobs resume <返回的ID>
 ## 开发与测试
 
 ```bash
-# 首次运行工作区测试前准备 Tauri sidecar
-cd apps/desktop && npm ci && npm run sidecar && cd ../..
-
 # 运行全部单元测试与本地 Mock CDP / Mock HTTP / SQLite 端到端测试
 cargo test --workspace
 
-# 单独验证 Linux 无头裁剪模式（指定独立 target-dir，避免覆盖桌面端完整版二进制）
+# 单独验证 Linux 无头裁剪模式（指定独立 target-dir）
 cargo test -p meituan-cli --no-default-features --target-dir target/headless --test e2e_cli_flow
 
 # 代码静态检查

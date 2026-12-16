@@ -7,7 +7,7 @@ use meituan_session::{AccountPlatform, DEFAULT_SUCCESS_PREFIX};
 #[command(
     name = "agent-meituan",
     version,
-    about = "Lightweight Meituan merchant CLI with manual WebView2/browser login and portable Linux session reuse"
+    about = "Lightweight Meituan merchant CLI with manual system-browser login and portable session reuse"
 )]
 pub struct Cli {
     /// Account profile name for multi-store/multi-account isolation (default: active account name)
@@ -92,7 +92,7 @@ pub enum NotifyOnArg {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Open a WebView2 window on Windows for manual login (or external Edge/Chrome)
+    /// Open the system Edge/Chrome browser for manual login
     Login(LoginArgs),
 
     /// Manage and transfer portable session state and named profiles
@@ -121,7 +121,7 @@ pub enum Commands {
     /// Show detected local Edge/Chrome browser executable paths
     Browser,
 
-    /// Start the REST API and HTTP MCP server (also used by the Tauri desktop app)
+    /// Start the REST API and HTTP MCP server for Skill and client integrations
     Serve(Box<ServeArgs>),
 
     /// Run a Model Context Protocol (MCP) stdio JSON-RPC server for AI agents
@@ -516,8 +516,8 @@ pub struct LoginArgs {
     #[arg(long)]
     pub browser: Option<PathBuf>,
 
-    /// Use an external Edge/Chrome window instead of embedded WebView2 on Windows
-    #[arg(long)]
+    /// Backwards-compatible flag; login always uses the system Edge/Chrome browser
+    #[arg(long, hide = true)]
     pub system_browser: bool,
 
     /// Timeout in seconds waiting for manual login completion

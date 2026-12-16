@@ -12,8 +12,7 @@
 | 依赖 | 版本 | 说明 |
 | :--- | :--- | :--- |
 | Rust | 1.88+（Edition 2024） | `rustup default stable` 即可 |
-| Node.js | 20+ | 仅桌面端（`apps/desktop`）需要 |
-| WebView2 Runtime | 系统自带 | Windows 登录窗口复用，不随包分发 |
+| Edge 或 Chrome | 系统安装 | 可见窗口用于人工登录，CDP 仅限本地会话采集 |
 
 ```bash
 git clone https://github.com/tangyu-dch/agent-meituan.git

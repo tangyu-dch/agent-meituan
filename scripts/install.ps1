@@ -147,7 +147,7 @@ if ($Uninstall) {
             Write-Ok "已删除 $installedExe"
         }
         catch {
-            throw "删除失败，请先关闭正在运行的 agent-meituan 或桌面端窗口：$($_.Exception.Message)"
+            throw "删除失败，请先关闭正在运行的 agent-meituan：$($_.Exception.Message)"
         }
     }
     else {
@@ -235,7 +235,7 @@ try {
     Copy-Item -LiteralPath $sourceExe -Destination $installedExe -Force
 }
 catch {
-    throw "复制失败，目标文件可能正被占用，请关闭 agent-meituan / 桌面端后重试：$($_.Exception.Message)"
+    throw "复制失败，目标文件可能正被占用，请关闭 agent-meituan 后重试：$($_.Exception.Message)"
 }
 Write-Ok "已安装 $installedExe"
 
@@ -313,7 +313,7 @@ try {
         }
     }
     else {
-        Write-Note '未能读取账号列表，可稍后在桌面端完成登录'
+        Write-Note '未能读取账号列表，可由 Skill 调用 agent-meituan login 打开系统浏览器完成登录'
     }
 }
 catch {

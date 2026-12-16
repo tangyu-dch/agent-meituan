@@ -61,7 +61,12 @@ fn discover_datasets() -> Result<Vec<String>> {
     Ok(names)
 }
 
-pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
+pub fn run(
+    profile: &str,
+    session_file: Option<&Path>,
+    args: &SelftestArgs,
+    as_json: bool,
+) -> Result<i32> {
     let datasets = if args.datasets.is_empty() {
         discover_datasets()?
     } else {
@@ -81,9 +86,13 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
         .unwrap_or_else(|| std::env::temp_dir().join("agent-meituan-selftest"));
 
     println!(
-        "selftest: profile={profile} datasets={} full_page={}",
+        "selftest: profile={profile} datasets={} full_page={}{}",
         datasets.len(),
-        args.full
+        args.full,
+        match session_file {
+            Some(path) => format!(" session_file={}", path.display()),
+            None => String::new(),
+        }
     );
     println!(
         "{:<22} {:<6} {:>6} {:>8}  NOTE",
@@ -102,8 +111,14 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
             .arg(&csv_dir)
             .arg("--profile")
             .arg(profile);
+        // 传递全局 --session-file：否则每个子进程都会退回 profile 的默认会话路径。
+        if let Some(path) = session_file {
+            cmd.arg("--session-file").arg(path);
+        }
         if !args.full {
             cmd.arg("--first-page");
+            // 冒烟只需确认「能触发、能解析」，导出类不给满等待窗口，避免一次自检耗掉十几分钟。
+            cmd.env("AGENT_MEITUAN_EXPORT_MAX_POLLS", "30");
         }
         for pair in &args.vars {
             cmd.arg("--var").arg(pair);
@@ -168,6 +183,11 @@ pub fn run(profile: &str, args: &SelftestArgs, as_json: bool) -> Result<i32> {
             }
         } else if err_msg.contains("缺少 mtgsig 加签模块") {
             ("SKIP", "未购买/未启用加签模块，已阻止发送".to_string())
+        } else if err_msg.contains("export task timed out") {
+            (
+                "SKIP",
+                "导出任务未在冒烟窗口内就绪（--full 或单独 sync 该数据集重试）".to_string(),
+            )
         } else if err_msg.contains("poiId错误")
             || err_msg.contains("已下线")
             || err_msg.contains("deprecated")

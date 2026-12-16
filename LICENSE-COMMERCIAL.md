@@ -9,7 +9,7 @@
 
 | 范围 | 内容 | 许可 |
 | :--- | :--- | :--- |
-| 开源部分 | `apps/cli`、`apps/desktop`、`crates/meituan-session`、`crates/meituan-login`、`crates/meituan-client`、`crates/meituan-signature`、`crates/meituan-storage`、`resources/`、`scripts/`、`docs/` | MIT（见 `LICENSE`） |
+| 开源部分 | `apps/cli`、`crates/meituan-session`、`crates/meituan-login`、`crates/meituan-client`、`crates/meituan-signature`、`crates/meituan-storage`、`resources/`、`scripts/`、`docs/` | MIT（见 `LICENSE`） |
 | 商业模块 | `crates/meituan-signer`（已被 `.gitignore` 排除，不随仓库与源码包分发） | 本文件 |
 
 `crates/meituan-signature` 只是一个"能力探测 + 报错降级"的封装：它不含任何加签实现，允许以 MIT 分发。

@@ -85,7 +85,7 @@ agent-meituan $VERSION ($PLATFORM)
 
 二、安装之后
   1) 人工登录：agent-meituan login --platform kaidianbao
-     Linux 无桌面环境时用 CDP 模式，或在桌面端导出 session.json 后 import
+     Linux 无图形桌面时，在已登录机器导出 session.json 后 import
   2) 验证：agent-meituan --json auth check --warn-before 24
   3) 自检：agent-meituan selftest
 

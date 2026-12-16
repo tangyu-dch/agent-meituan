@@ -7,14 +7,13 @@ members = [
     "crates/meituan-signature",
     "crates/meituan-storage",
     "apps/cli",
-    "apps/desktop/src-tauri",
 ]
 
 # 私有加签实现（不随仓库分发；本地存在时由 crates/meituan-signature 自动探测启用）
 exclude = ["crates/meituan-signer"]
 
 [workspace.package]
-version = "0.3.3"
+version = "0.3.4"
 edition = "2024"
 license = "MIT"
 

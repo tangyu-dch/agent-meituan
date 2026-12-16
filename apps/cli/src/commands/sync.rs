@@ -1509,10 +1509,22 @@ async fn run_export_trigger_and_poll(
         .map(parse_http_method)
         .transpose()?
         .unwrap_or(reqwest::Method::GET);
-    let interval = observer
-        .as_ref()
-        .map_or(export.poll_interval_ms, |o| o.poll_interval_ms);
-    let max_polls = observer.as_ref().map_or(export.max_polls, |o| o.max_polls);
+    // 轮询节奏：schema 里声明 → 后台任务观察值 → 环境变量强制覆盖。
+    // 上游导出任务（尤其 income 收益明细）常在 1–5 分钟才生成完，默认窗口必须够宽。
+    let interval = std::env::var("AGENT_MEITUAN_EXPORT_POLL_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|v| v.clamp(500, 60_000))
+        .unwrap_or_else(|| {
+            observer
+                .as_ref()
+                .map_or(export.poll_interval_ms, |o| o.poll_interval_ms)
+        });
+    let max_polls = std::env::var("AGENT_MEITUAN_EXPORT_MAX_POLLS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .map(|v| v.clamp(1, 3_600))
+        .unwrap_or_else(|| observer.as_ref().map_or(export.max_polls, |o| o.max_polls));
     for attempt in 0..max_polls {
         if let Some(o) = &observer {
             o.update(
@@ -1634,8 +1646,11 @@ async fn run_export_trigger_and_poll(
             return Ok((Some(url), None));
         }
     }
+    let waited_secs = (u64::from(max_polls) * interval) / 1000;
     bail!(
-        "export task timed out after {max_polls} polls; 后台任务保留 taskId，可 jobs resume 继续查询，不重复预生成"
+        "export task timed out after {max_polls} polls (~{waited_secs}s, interval {interval}ms); \
+         后台任务保留 taskId，可 jobs resume 继续查询，不重复预生成。\
+         上游导出较慢时用 AGENT_MEITUAN_EXPORT_MAX_POLLS / AGENT_MEITUAN_EXPORT_POLL_MS 调整等待窗口"
     )
 }
 

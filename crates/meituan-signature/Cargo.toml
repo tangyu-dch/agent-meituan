@@ -12,6 +12,12 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
+# 下面四个是本地加签模块（crates/meituan-signer）的依赖：
+# 目录不存在时它们不参与任何代码路径，但仍会被编译（与 rquickjs 的处理方式一致）。
+base64 = "0.23"
+getrandom = "0.4"
 rquickjs = "0.15"
+sha2 = "0.10"

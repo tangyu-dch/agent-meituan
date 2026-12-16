@@ -17,8 +17,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # 私有加签模块：仓库里不含（.gitignore），从 Secrets 注入。
-  # 未配置 Secrets 时仍可编译，但产物无本地加签能力（只能配合 --signer-url 使用）。
+  # 私有加签模块：仓库里不含（.gitignore），必须从 Secrets 注入。
+  # 缺少模块时停止构建，避免发布不含本地加签能力的产物。
   build:
     name: build-${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
@@ -59,24 +59,23 @@ jobs:
           echo "VERSION=$V" >> "$GITHUB_ENV"
           echo "本次构建版本号：$V"
 
-      - name: 注入私有加签模块（可选）
+      - name: 注入私有加签模块
         shell: bash
         env:
           SIGNER_MODULE_B64: ${{ secrets.SIGNER_MODULE_B64 }}
         run: |
-          if [ -n "${SIGNER_MODULE_B64:-}" ]; then
-            mkdir -p crates
-            echo "$SIGNER_MODULE_B64" | base64 -d > /tmp/signer.tgz
-            tar -xzf /tmp/signer.tgz -C crates
-            rm -f /tmp/signer.tgz
-            if [ -f crates/meituan-signer/src/lib.rs ]; then
-              echo "::notice::已注入加签模块，本次产物包含本地加签能力"
-            else
-              echo "::warning::Secrets 已配置但解压后未找到 crates/meituan-signer/src/lib.rs"
-            fi
-          else
-            echo "::warning::未配置 SIGNER_MODULE_B64，产物不含本地加签能力（需配合 --signer-url）"
+          set -euo pipefail
+          if [ -z "${SIGNER_MODULE_B64:-}" ]; then
+            echo "::error::缺少 SIGNER_MODULE_B64 Secret，拒绝构建不含本地加签能力的发布包"
+            exit 1
           fi
+          mkdir -p crates
+          echo "$SIGNER_MODULE_B64" | base64 -d | tar -xz -C crates
+          test -s crates/meituan-signer/src/lib.rs || {
+            echo "::error::SIGNER_MODULE_B64 解压后缺少 crates/meituan-signer/src/lib.rs"
+            exit 1
+          }
+          echo "::notice::私有加签模块已注入，后续发布产物将编译包含本地加签能力"
 
       - name: 说明（业务规则库不随 CI 产物分发）
         shell: bash
@@ -197,8 +196,7 @@ jobs:
             客户口径规则库（`rules.json`，含真实品牌名）**不随本页面的包分发**，包内只有运行时抓取配置 `resources/schemas/` 与 `SKILL.md`。
             拿到授权后把规则文件放到 `<安装目录>/resources/rules.json`，或用 `AGENT_MEITUAN_RULES_FILE` 指定路径；也可只写自己的叠加层 `%APPDATA%\agent-meituan\rules.local.json`。未放规则库时 `rules` 子命令会给出明确提示，取数、分析等功能不受影响。
 
-            > 若构建时未注入加签模块，该产物不含本地加签能力，需配合 `--signer-url` 使用；
-            > 缺失时工具会直接报错拦截，不会发送未签名请求。
+            > 所有发布包均在构建时注入并编译本地加签模块；私有模块源码不包含在本仓库源码中。
 
 
 

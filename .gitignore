@@ -16,12 +16,6 @@ h5guard_raw.js
 # 私有 mtgsig 加签实现（商业授权组件，不随仓库分发）
 /crates/meituan-signer/
 
-# 桌面端
-/apps/desktop/node_modules/
-/apps/desktop/dist/
-/apps/desktop/src-tauri/gen/
-/apps/desktop/src-tauri/binaries/
-
 # 编辑器 / 系统
 .idea/
 .vscode/
