@@ -9,6 +9,11 @@ pub mod jobs;
 pub mod login;
 pub mod mcp;
 pub mod request;
+#[cfg(windows)]
+pub mod rpa_windows;
+pub mod rpa_workflow;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod rpa_xa11y;
 pub mod rules;
 pub mod schema;
 pub mod selftest;

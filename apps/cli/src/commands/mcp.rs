@@ -197,6 +197,7 @@ async fn dispatch_request(
                     },
                     "instructions": concat!(
                         "Meituan merchant & waimai assistant (经营宝 + 外卖).\n",
+                        "On Windows, macOS, and Linux, use rpa_* tools to inspect and operate visible native applications through platform accessibility APIs. Available actions include accessible clicks and text entry, allowlisted keyboard shortcuts, mouse movement/dragging/scrolling, copy/cut/paste shortcuts, window controls, screenshots, and waiting for controls. RPA workflows can be saved as JSON, edited in a generated local HTML editor, validated, and run with bounded retries and recovery steps. Prefer accessible controls; use screenshot-relative clicks only as a fallback. Windows selectors use the latest runtime_id; macOS/Linux selectors use stable_id from the latest tree. Inspect after actions and get explicit user confirmation before externally consequential actions. Never enter passwords or bypass verification challenges.\n",
                         "Recommended CSV-first workflow:\n",
                         "1) Call auth_list / auth_check first. If valid=false, STOP and ask the user to run 'agent-meituan login --platform <kaidianbao|waimai>' manually (never attempt to bypass CAPTCHA/sliders).\n",
                         "2) Use schema_list / schema_help to inspect available datasets, required vars, and Chinese column descriptions.\n",
@@ -227,15 +228,33 @@ async fn dispatch_request(
                     true,
                 ),
             };
-            let text =
-                serde_json::to_string_pretty(&payload).unwrap_or_else(|_| payload.to_string());
+            let mut content = Vec::new();
+            if let Some(image) = payload.get("_mcp_image") {
+                if let (Some(mime_type), Some(data)) = (
+                    image.get("mime_type").and_then(Value::as_str),
+                    image.get("data").and_then(Value::as_str),
+                ) {
+                    content.push(json!({
+                        "type": "image",
+                        "mimeType": mime_type,
+                        "data": data,
+                    }));
+                }
+            }
+            let mut text_payload = payload.clone();
+            if let Some(object) = text_payload.as_object_mut() {
+                object.remove("_mcp_image");
+            }
+            let text = serde_json::to_string_pretty(&text_payload)
+                .unwrap_or_else(|_| text_payload.to_string());
+            content.push(json!({
+                "type": "text",
+                "text": text,
+            }));
             jsonrpc_ok(
                 id,
                 json!({
-                    "content": [{
-                        "type": "text",
-                        "text": text,
-                    }],
+                    "content": content,
                     "isError": is_error,
                 }),
             )
@@ -246,6 +265,335 @@ async fn dispatch_request(
 
 fn tool_definitions() -> Value {
     json!([
+        {
+            "name": "rpa_windows",
+            "description": "List visible application windows on Windows, macOS, or Linux with process IDs and titles.",
+            "annotations": { "readOnlyHint": true },
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_launch",
+            "description": "Launch an application without a shell (macOS uses the native open -a launcher) and return its process ID, visible window, and initial accessibility tree.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["application"],
+                "properties": {
+                    "application": { "type": "string", "description": "Application executable or platform application name/bundle identifier, e.g. notepad.exe on Windows, TextEdit on macOS, or firefox on Linux" },
+                    "args": { "type": "array", "items": { "type": "string" }, "description": "Optional separate command-line arguments; not interpreted by a shell" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_inspect",
+            "description": "Read the current platform accessibility control tree for a visible application's process (Windows UI Automation, macOS Accessibility, or Linux AT-SPI). Non-password accessible text is limited to 2000 characters per control; password contents are never returned.",
+            "annotations": { "readOnlyHint": true },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string", "description": "Exact title when the process has multiple visible windows" },
+                    "max_depth": { "type": "integer", "minimum": 1, "maximum": 32, "default": 8 },
+                    "max_nodes": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 500 }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_click",
+            "description": "Click or invoke one uniquely selected accessible control. Use runtime_id on Windows or stable_id on macOS/Linux from the latest rpa_inspect result; the tool returns a fresh UI tree after acting. Controls with consequential labels require user_confirmed=true, which may only be set after explicit user approval.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "selector"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string", "description": "Exact title when the process has multiple visible windows" },
+                    "selector": {
+                        "type": "object",
+                        "properties": {
+                            "runtime_id": { "type": "array", "items": { "type": "integer" }, "description": "Preferred: exact runtime_id from the latest inspected tree" },
+                            "stable_id": { "type": "string", "description": "macOS/Linux: stable_id from the latest inspected tree" },
+                            "automation_id": { "type": "string" },
+                            "name": { "type": "string" },
+                            "control_type": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                    },
+                    "user_confirmed": { "type": "boolean", "description": "Set true only after the user explicitly approves this consequential action" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_click_at",
+            "description": "Fallback mouse click at pixel coordinates relative to the selected application's latest screenshot when accessibility controls cannot perform the action. Coordinates must come from a fresh rpa_screenshot. macOS/Linux coordinate clicks always require immediate explicit user confirmation; Windows consequential targets also require confirmation.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "x", "y"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string", "description": "Exact title when the process has multiple visible windows" },
+                    "x": { "type": "integer", "minimum": 0, "description": "Horizontal pixel coordinate relative to the latest selected-window screenshot" },
+                    "y": { "type": "integer", "minimum": 0, "description": "Vertical pixel coordinate relative to the latest selected-window screenshot" },
+                    "user_confirmed": { "type": "boolean", "description": "macOS/Linux: required true after immediate explicit user approval; Windows: required for consequential targets only" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_type_text",
+            "description": "Enter literal text into a uniquely selected non-password control, then return a fresh UI tree. Password controls are blocked and credentials must be entered by the user.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "selector", "text"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "selector": {
+                        "type": "object",
+                        "properties": {
+                            "runtime_id": { "type": "array", "items": { "type": "integer" } },
+                            "stable_id": { "type": "string", "description": "macOS/Linux stable_id from the latest inspected tree" },
+                            "automation_id": { "type": "string" },
+                            "name": { "type": "string" },
+                            "control_type": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                    },
+                    "text": { "type": "string" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_press_key",
+            "description": "Send one allowlisted key or shortcut to the selected application's focused window. Enter, Delete, Backspace, and window-closing shortcuts require explicit user confirmation.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "key"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "key": { "type": "string", "description": "One key: a-z, 0-9, F1-F12, Enter, Escape, Tab, Space, Backspace, Delete, arrows, Home, End, PageUp, PageDown" },
+                    "modifiers": { "type": "array", "items": { "type": "string", "enum": ["Ctrl", "Alt", "Shift", "Meta"] }, "description": "Optional shortcut modifiers, e.g. Ctrl+A or Ctrl+C" },
+                    "user_confirmed": { "type": "boolean", "description": "Set true only after explicit user approval when required" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_move_mouse",
+            "description": "Move the pointer to coordinates relative to the selected application window.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "x", "y"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "x": { "type": "integer", "minimum": 0 },
+                    "y": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_drag",
+            "description": "Drag between two coordinates relative to the selected application window. Requires explicit user confirmation.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "from_x", "from_y", "to_x", "to_y", "user_confirmed"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "from_x": { "type": "integer", "minimum": 0 },
+                    "from_y": { "type": "integer", "minimum": 0 },
+                    "to_x": { "type": "integer", "minimum": 0 },
+                    "to_y": { "type": "integer", "minimum": 0 },
+                    "user_confirmed": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_scroll",
+            "description": "Scroll the selected application window or accessible scroll container.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "direction"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "selector": { "type": "object", "description": "Accessible scroll container selector; required on Windows, optional on macOS/Linux" },
+                    "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+                    "amount": { "type": "integer", "minimum": 1, "maximum": 10000 }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_clipboard",
+            "description": "Send copy, cut, or paste to the selected application's active window. Cut and paste require explicit user confirmation because they alter content.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "operation"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "operation": { "type": "string", "enum": ["copy", "cut", "paste"] },
+                    "user_confirmed": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_window_action",
+            "description": "Close, minimize, maximize, or restore the selected application window. Closing and minimizing require explicit user confirmation.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "operation"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "operation": { "type": "string", "enum": ["close", "minimize", "maximize", "restore"] },
+                    "user_confirmed": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_wait_for",
+            "description": "Wait until an accessible control is visible and enabled, then return its fresh description.",
+            "annotations": { "readOnlyHint": true },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id", "selector"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string" },
+                    "selector": { "type": "object" },
+                    "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000 }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_validate",
+            "description": "Validate an RPA workflow JSON document and return its action/recovery summary.",
+            "annotations": { "readOnlyHint": true },
+            "inputSchema": {
+                "type": "object",
+                "required": ["workflow"],
+                "properties": { "workflow": { "type": "object" } },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_save",
+            "description": "Save or overwrite an RPA workflow JSON file at the user-provided path.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["path", "workflow"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "workflow": { "type": "object" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_append",
+            "description": "Append one allowlisted RPA action to a workflow file, creating a workflow if needed.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["path", "action", "args"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "action": { "type": "string" },
+                    "args": { "type": "object" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_editor",
+            "description": "Generate a local HTML JSON editor for an RPA workflow; no desktop GUI is installed.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "workflow": { "type": "object" }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_record_start",
+            "description": "Record subsequent successful native RPA actions into a workflow JSON file. Text values and one-time user confirmation flags are omitted for privacy and safety.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": { "path": { "type": "string" } },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_record_stop",
+            "description": "Stop the active RPA action recording and return the saved workflow summary.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_workflow_run",
+            "description": "Run a validated RPA workflow with bounded retries and explicit on_failure recovery steps. Each underlying RPA action still enforces its own confirmation requirements.",
+            "annotations": { "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string" },
+                    "stop_on_error": { "type": "boolean", "default": true }
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rpa_screenshot",
+            "description": "Capture the selected application window and return an MCP image for visual inspection when its accessibility tree is incomplete.",
+            "annotations": { "readOnlyHint": true },
+            "inputSchema": {
+                "type": "object",
+                "required": ["process_id"],
+                "properties": {
+                    "process_id": { "type": "integer", "minimum": 1 },
+                    "window_title": { "type": "string", "description": "Exact title when the process has multiple visible windows" }
+                },
+                "additionalProperties": false
+            }
+        },
         {
             "name": "auth_list",
             "description": "List all saved local Meituan login profiles (active marker, platform, account name, cookie count, remaining TTL).",
@@ -464,6 +812,164 @@ fn tool_definitions() -> Value {
 
 async fn call_tool(state: &McpState, name: &str, args: Value) -> Result<(Value, bool)> {
     match name {
+        "rpa_windows" => call_rpa_recorded("rpa_windows", "windows", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_launch" => call_rpa_recorded("rpa_launch", "launch", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_inspect" => call_rpa_recorded("rpa_inspect", "inspect", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_click" => call_rpa_recorded("rpa_click", "click", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_click_at" => call_rpa_recorded("rpa_click_at", "click_at", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_type_text" => call_rpa_recorded("rpa_type_text", "type_text", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_press_key" => call_rpa_recorded("rpa_press_key", "press_key", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_move_mouse" => call_rpa_recorded("rpa_move_mouse", "move_mouse", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_drag" => call_rpa_recorded("rpa_drag", "drag", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_scroll" => call_rpa_recorded("rpa_scroll", "scroll", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_clipboard" => call_rpa_recorded("rpa_clipboard", "clipboard", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_window_action" => call_rpa_recorded("rpa_window_action", "window_action", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_wait_for" => call_rpa_recorded("rpa_wait_for", "wait_for", args)
+            .await
+            .map(|value| (value, false)),
+        "rpa_workflow_validate" => {
+            let workflow = crate::commands::rpa_workflow::parse(
+                args.get("workflow").cloned().unwrap_or(Value::Null),
+            )?;
+            Ok((
+                json!({ "ok": true, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_save" => {
+            let path = workflow_path(&args)?;
+            let workflow = crate::commands::rpa_workflow::parse(
+                args.get("workflow").cloned().unwrap_or(Value::Null),
+            )?;
+            crate::commands::rpa_workflow::save(&path, &workflow)?;
+            Ok((
+                json!({ "ok": true, "path": path, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_append" => {
+            let path = workflow_path(&args)?;
+            let action = args
+                .get("action")
+                .and_then(Value::as_str)
+                .context("missing action")?;
+            let step_args = args.get("args").cloned().context("missing args")?;
+            let workflow = crate::commands::rpa_workflow::append(&path, action, step_args)?;
+            Ok((
+                json!({ "ok": true, "path": path, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_editor" => {
+            let path = workflow_path(&args)?;
+            let workflow = if let Some(value) = args.get("workflow") {
+                crate::commands::rpa_workflow::parse(value.clone())?
+            } else if path.exists() {
+                crate::commands::rpa_workflow::load(&path)?
+            } else {
+                crate::commands::rpa_workflow::default_workflow(None)
+            };
+            crate::commands::rpa_workflow::save(&path, &workflow)?;
+            let html_path = path.with_extension("html");
+            if let Some(parent) = html_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(
+                &html_path,
+                crate::commands::rpa_workflow::editor_html(&workflow)?,
+            )?;
+            Ok((
+                json!({ "ok": true, "path": html_path, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_record_start" => {
+            let path = workflow_path(&args)?;
+            let workflow = crate::commands::rpa_workflow::start_recording(&path)?;
+            Ok((
+                json!({ "ok": true, "recording": true, "path": path, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_record_stop" => {
+            let path = crate::commands::rpa_workflow::stop_recording()
+                .context("no RPA workflow recording is active")?;
+            let workflow = crate::commands::rpa_workflow::load(&path)?;
+            Ok((
+                json!({ "ok": true, "recording": false, "path": path, "workflow": crate::commands::rpa_workflow::summary(&workflow) }),
+                false,
+            ))
+        }
+        "rpa_workflow_run" => {
+            let path = workflow_path(&args)?;
+            let workflow = crate::commands::rpa_workflow::load(&path)?;
+            let stop_on_error = args
+                .get("stop_on_error")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let mut results = Vec::new();
+            let mut failed = false;
+            for (index, step) in workflow.steps.iter().enumerate() {
+                match run_workflow_step(step).await {
+                    Ok(value) => results.push(json!({
+                        "index": index, "id": step.id, "action": step.action,
+                        "ok": true, "result": value
+                    })),
+                    Err(error) => {
+                        failed = true;
+                        let mut recovery_results = Vec::new();
+                        for recovery in &step.on_failure {
+                            match run_workflow_step(recovery).await {
+                                Ok(value) => recovery_results.push(json!({
+                                    "action": recovery.action, "ok": true, "result": value
+                                })),
+                                Err(err) => recovery_results.push(json!({
+                                    "action": recovery.action, "ok": false, "error": format!("{err:#}")
+                                })),
+                            }
+                        }
+                        results.push(json!({
+                            "index": index, "id": step.id, "action": step.action,
+                            "ok": false, "error": format!("{error:#}"), "recovery": recovery_results
+                        }));
+                        if stop_on_error && !step.continue_on_error {
+                            break;
+                        }
+                    }
+                }
+            }
+            Ok((
+                json!({ "ok": !failed, "workflow": workflow.name, "results": results }),
+                failed,
+            ))
+        }
+        "rpa_screenshot" => call_rpa("screenshot", args)
+            .await
+            .map(|value| (value, false)),
         "auth_list" => {
             let profiles = list_profiles()?;
             let active = profiles.iter().find(|p| p.active).map(|p| p.name.clone());
@@ -508,7 +1014,10 @@ async fn call_tool(state: &McpState, name: &str, args: Value) -> Result<(Value, 
             let dir = resolve_data_dir(state, args.get("dir").and_then(|v| v.as_str()));
             let inputs = json_str_array(&args, "inputs");
             let datasets = json_str_array(&args, "datasets");
-            let all_dates = args.get("all_dates").and_then(|v| v.as_bool()).unwrap_or(false);
+            let all_dates = args
+                .get("all_dates")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let where_clause = args.get("where").and_then(|v| v.as_str());
             let group_by = json_str_array(&args, "group_by");
             let metrics = json_str_array(&args, "metrics");
@@ -528,7 +1037,10 @@ async fn call_tool(state: &McpState, name: &str, args: Value) -> Result<(Value, 
             let dir = resolve_data_dir(state, args.get("dir").and_then(|v| v.as_str()));
             let inputs = json_str_array(&args, "inputs");
             let datasets = json_str_array(&args, "datasets");
-            let all_dates = args.get("all_dates").and_then(|v| v.as_bool()).unwrap_or(false);
+            let all_dates = args
+                .get("all_dates")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let sql = args.get("sql").and_then(|v| v.as_str());
             let columns = json_str_array(&args, "columns");
             let where_clause = args.get("where").and_then(|v| v.as_str());
@@ -562,7 +1074,10 @@ async fn call_tool(state: &McpState, name: &str, args: Value) -> Result<(Value, 
             let dir = resolve_data_dir(state, args.get("dir").and_then(|v| v.as_str()));
             let inputs = json_str_array(&args, "inputs");
             let kind = parse_report_kind(args.get("kind").and_then(|v| v.as_str()))?;
-            let all_dates = args.get("all_dates").and_then(|v| v.as_bool()).unwrap_or(false);
+            let all_dates = args
+                .get("all_dates")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let date_filter = args.get("date").and_then(|v| v.as_str());
             let top = args
                 .get("top")
@@ -618,6 +1133,82 @@ async fn call_tool(state: &McpState, name: &str, args: Value) -> Result<(Value, 
         }
         other => bail!("unknown tool '{other}'"),
     }
+}
+
+fn workflow_path(args: &Value) -> Result<PathBuf> {
+    args.get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .context("missing required workflow path")
+}
+
+async fn run_workflow_step(step: &crate::commands::rpa_workflow::WorkflowStep) -> Result<Value> {
+    let mut last_error = None;
+    for attempt in 0..=step.retries {
+        match call_rpa(workflow_action(step)?, step.args.clone()).await {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                let retryable = !format!("{error:#}").contains("user confirmation");
+                last_error = Some(error);
+                if !retryable || attempt == step.retries {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    250u64.saturating_mul(1u64 << attempt.min(5)),
+                ))
+                .await;
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| anyhow::anyhow!("workflow step failed")))
+}
+
+async fn call_rpa_recorded(tool: &str, action: &'static str, args: Value) -> Result<Value> {
+    let result = call_rpa(action, args.clone()).await?;
+    crate::commands::rpa_workflow::record_action(tool, args)
+        .context("RPA action succeeded, but recording it failed")?;
+    Ok(result)
+}
+
+fn workflow_action(step: &crate::commands::rpa_workflow::WorkflowStep) -> Result<&'static str> {
+    Ok(match step.action.as_str() {
+        "rpa_windows" => "windows",
+        "rpa_launch" => "launch",
+        "rpa_inspect" => "inspect",
+        "rpa_click" => "click",
+        "rpa_click_at" => "click_at",
+        "rpa_type_text" => "type_text",
+        "rpa_press_key" => "press_key",
+        "rpa_move_mouse" => "move_mouse",
+        "rpa_drag" => "drag",
+        "rpa_scroll" => "scroll",
+        "rpa_clipboard" => "clipboard",
+        "rpa_window_action" => "window_action",
+        "rpa_wait_for" => "wait_for",
+        "rpa_screenshot" => "screenshot",
+        _ => bail!("unsupported workflow action '{}'", step.action),
+    })
+}
+
+#[cfg(windows)]
+async fn call_rpa(action: &'static str, args: Value) -> Result<Value> {
+    tokio::task::spawn_blocking(move || crate::commands::rpa_windows::call(action, args))
+        .await
+        .context("Windows UI Automation worker failed")?
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+async fn call_rpa(action: &'static str, args: Value) -> Result<Value> {
+    tokio::task::spawn_blocking(move || crate::commands::rpa_xa11y::call(action, args))
+        .await
+        .context("native accessibility RPA worker failed")?
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+async fn call_rpa(_action: &'static str, _args: Value) -> Result<Value> {
+    bail!("native accessibility RPA is supported on Windows, macOS, and Linux builds")
 }
 
 fn resolve_data_dir(state: &McpState, raw: Option<&str>) -> PathBuf {

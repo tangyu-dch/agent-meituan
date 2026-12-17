@@ -29,3 +29,11 @@ zip = { version = "2.2", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1.0"
 
+[target.'cfg(windows)'.dependencies]
+base64 = "0.23"
+png = "0.18"
+uiautomation = { version = "0.26", features = ["screenshot"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+base64 = "0.23"
+xa11y = { version = "0.16.4", default-features = false }

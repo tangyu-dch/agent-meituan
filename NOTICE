@@ -10,6 +10,7 @@ Copyright (c) 2026 tanyo
 | Rust 标准库与生态 crate（tokio、serde、clap、reqwest、sqlx 等） | 运行时与工具链 | MIT / Apache-2.0 |
 | rusqlite / SQLite | 本地库存储 | MIT（SQLite 为 Public Domain） |
 | rquickjs / QuickJS | 本地脚本执行 | MIT |
+| uiautomation | Windows 原生应用 UI Automation | Apache-2.0 |
 
 ## 商标声明
 
