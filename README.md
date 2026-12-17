@@ -1101,7 +1101,7 @@ agent-meituan jobs resume <返回的ID>
 
 豆包的 Skill 也可以通过本机命令行使用本项目，无需 MCP。推荐直接分发单个发布包（见上文「0. 一键安装」）：`scripts\package-release.ps1` 产出的 zip 里既有 CLI 二进制也有 `SKILL.md`，接收方双击 `install.cmd` 即完成两者安装，并自动注册到所有检测到的客户端。
 
-由于 `SKILL.md` 位于 zip 根目录，同一个包也能在豆包客户端按「导入 Skill」直接上传，无需再单独打一个技能包。确实只需要技能文件时，用 `scripts\package-release.ps1 -SkillOnly` 生成 `artifacts\meituan-ops-skill.zip`（旧的 `package-doubao-skill.ps1` 已改为转发到该命令）。该路径要求豆包运行环境具有本地命令执行能力，并能找到 `agent-meituan.exe`；普通云端对话不能直接操作用户电脑上的 CLI。Skill 会依次检查登录、发现数据集、同步和只读查询。MCP 是另一种接入选择。
+由于 `SKILL.md` 位于 zip 根目录，同一个包也能在豆包客户端按「导入 Skill」直接上传，无需再单独打一个技能包。确实只需要技能文件时，用 `scripts\package-release.ps1 -SkillOnly` 生成 `artifacts\meituan-ops-skill.zip`（旧的 `package-doubao-skill.ps1` 已改为转发到该命令）。该路径要求豆包运行环境具有本地命令执行能力，并能找到 `agent-meituan.exe`；普通云端对话不能直接操作用户电脑上的 CLI。原生应用 RPA 需要 AI 客户端通过本机 MCP 连接运行在同一桌面会话中的 `agent-meituan mcp`；只导入 Skill 或连接远端 MCP 不会获得本机桌面控制能力。
 
 ### 暴露的 MCP 工具
 
@@ -1113,6 +1113,12 @@ agent-meituan jobs resume <返回的ID>
 | `sync_store_batch` | 否 | 高阶批量工具：先拉门店列表过滤 `-1`，再遍历 `poi_id` 批量抓单店详情/状态等（默认写 CSV） |
 | `data_files` / `data_summary` / `data_query` / `data_report` | 是 | **无需建库**直接针对 `./downloads` 下 CSV/JSON 做文件扫描、指标汇总、跨表 SQL `JOIN` 与一键报表 |
 | `db_status` / `db_query` | 是 | 当显式使用数据库存储时，查看库表行数与执行只读 `SELECT` / `WITH` 分析 |
+| `rpa_windows` / `rpa_launch` | 部分 | Windows/macOS/Linux：列举可见应用窗口或启动用户指定的应用并读取初始控件树 |
+| `rpa_inspect` / `rpa_screenshot` | 是 | Windows UI Automation、macOS AX Accessibility、Linux AT-SPI：读取控件树；控件树不足时返回应用窗口截图 |
+| `rpa_click` / `rpa_click_at` / `rpa_type_text` / `rpa_press_key` / `rpa_move_mouse` / `rpa_drag` / `rpa_scroll` / `rpa_clipboard` / `rpa_window_action` / `rpa_wait_for` | 否 | 跨平台操作控件、键盘、鼠标、剪贴板及窗口，并等待控件；密码控件禁止输入，拖拽、关闭窗口和外部有影响的操作需确认 |
+| `rpa_workflow_record_start` / `rpa_workflow_record_stop` / `rpa_workflow_validate` / `rpa_workflow_save` / `rpa_workflow_append` / `rpa_workflow_editor` / `rpa_workflow_run` | 部分 | 录制调用并保存 JSON 自动化流程，生成本地 HTML 编辑器；支持失败恢复和仅限只读动作的重试，回放仍逐步执行 MCP RPA 动作 |
+
+RPA 与采集、数据库工具一样通过本地 MCP 提供，运行在启动 MCP 的同一交互式桌面会话中。macOS 首次使用需由用户授予辅助功能权限；截图还需屏幕录制权限。Linux 需要桌面会话提供 AT-SPI 服务。远程服务或无人登录会话不能代替用户操作其桌面。
 
 ### MCP 客户端配置示例（`mcp_config.json`）
 
