@@ -192,6 +192,21 @@ fn resolve_source() -> Result<PathBuf> {
         )
 }
 
+/// 定位随技能一起安装的 resources 目录。
+///
+/// `source` 是技能目录本身：发布包里它自带 `resources/`，而源码仓库里
+/// `SKILL.md` 位于 `.agents/skills/<name>/`，配置却统一放在仓库根的 `resources/`。
+/// 因此先看技能目录，再退回到 CLI 实际使用的 resources 目录的上一级。
+fn resolve_resources(source: &Path) -> Option<PathBuf> {
+    let local = source.join("resources");
+    if local.is_dir() {
+        return Some(local);
+    }
+    meituan_storage::builtin_resources_dir()
+        .and_then(|schemas| schemas.parent().map(Path::to_path_buf))
+        .filter(|dir| dir.is_dir())
+}
+
 /// 复制 SKILL.md 与 resources 下的 JSON（schemas、rules.json、skill-clients.json 等）
 fn install_into(source: &Path, target_root: &Path, skill_name: &str) -> Result<PathBuf> {
     let target = target_root.join(skill_name);
@@ -202,8 +217,9 @@ fn install_into(source: &Path, target_root: &Path, skill_name: &str) -> Result<P
     fs::copy(source.join("SKILL.md"), target.join("SKILL.md"))
         .with_context(|| format!("复制 SKILL.md 到 {} 失败", target.display()))?;
 
-    let resources_source = source.join("resources");
-    if resources_source.is_dir() {
+    if let Some(resources_source) = resolve_resources(source) {
+        fs::create_dir_all(target.join("resources"))
+            .with_context(|| format!("创建目录失败：{}", target.join("resources").display()))?;
         for entry in fs::read_dir(&resources_source)?.flatten() {
             let path = entry.path();
             if path.is_file() && path.extension().is_some_and(|ext| ext == "json") {
@@ -234,7 +250,9 @@ pub fn run(args: &SkillArgs, json_out: bool) -> Result<()> {
         SkillCommand::Install { client, dir, force } => {
             cmd_install(&skill_name, &clients, client, dir, *force, json_out)
         }
-        SkillCommand::Uninstall { client } => cmd_uninstall(&skill_name, &clients, client, json_out),
+        SkillCommand::Uninstall { client } => {
+            cmd_uninstall(&skill_name, &clients, client, json_out)
+        }
     }
 }
 
@@ -399,8 +417,13 @@ fn cmd_install(
         );
     } else if !done.is_empty() {
         println!();
-        println!("已安装 {} 处。多数客户端需要重启后才会重新读取 SKILL.md。", done.len());
-        println!("WorkBuddy / 千问办公这类只有「上传技能」入口的客户端，用 scripts/package-release.ps1 -SkillOnly 打出的 zip 直接上传即可。");
+        println!(
+            "已安装 {} 处。多数客户端需要重启后才会重新读取 SKILL.md。",
+            done.len()
+        );
+        println!(
+            "WorkBuddy / 千问办公这类只有「上传技能」入口的客户端，用 scripts/package-release.ps1 -SkillOnly 打出的 zip 直接上传即可。"
+        );
     }
 
     if !failures.is_empty() {
@@ -409,12 +432,7 @@ fn cmd_install(
     Ok(())
 }
 
-fn cmd_uninstall(
-    skill_name: &str,
-    clients: &[Client],
-    wanted: &str,
-    json_out: bool,
-) -> Result<()> {
+fn cmd_uninstall(skill_name: &str, clients: &[Client], wanted: &str, json_out: bool) -> Result<()> {
     let mut removed = 0usize;
     for client in select(clients, wanted)? {
         for dir in &client.dirs {
@@ -434,4 +452,3 @@ fn cmd_uninstall(
     }
     Ok(())
 }
-
